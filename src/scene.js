@@ -6,7 +6,7 @@ import { THEMES, paintPixels } from './paint.js';
 export { THEMES };
 
 const PI = Math.PI, rad = THREE.MathUtils.degToRad;
-const COARSE = matchMedia('(pointer: coarse)').matches, RW = COARSE ? 2048 : 4096, RH = RW * 9 / 16; // backdrop texture size
+const COARSE = matchMedia('(pointer: coarse)').matches, RW = 2048, RH = RW * 9 / 16; // sharp 2K backdrop: 4x faster & lighter on laptop iGPUs
 const FOV = 35, F = 540 / Math.tan(rad(FOV / 2)), DIST = 13.4, TILT = rad(43);
 const V = (x, y, z) => new THREE.Vector3(x, y, z), Q = () => new THREE.Quaternion();
 const HOME = V(0, DIST * Math.sin(TILT), DIST * Math.cos(TILT));
@@ -102,15 +102,15 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(r));
 
 export function createScene(el) {
   const renderer = new THREE.WebGLRenderer({ canvas: el, antialias: !(matchMedia('(pointer: coarse)').matches && devicePixelRatio > 2), powerPreference: 'high-performance' });
-  setAniso(Math.min(16, renderer.capabilities.getMaxAnisotropy()));
+  setAniso(Math.min(4, renderer.capabilities.getMaxAnisotropy()));
   const scene = new THREE.Scene(); scene.background = new THREE.Color('#07060c');
   const camera = base.clone();
   const basic = o => new THREE.MeshBasicMaterial(o);
   const add = (geo, mat, order = 0) => { const m = new THREE.Mesh(geo, mat); m.renderOrder = order; scene.add(m); return m; };
 
-  let theme = 'arena'; const tableSize = Math.min(matchMedia('(pointer: coarse)').matches ? 2048 : 4096, renderer.capabilities.maxTextureSize);
+  let theme = 'arena'; const tableSize = Math.min(2048, renderer.capabilities.maxTextureSize);
   // an empty texture of the right size now, filled strip by strip when the worker's pixels arrive
-  const aniso = Math.min(16, renderer.capabilities.getMaxAnisotropy());
+  const aniso = Math.min(4, renderer.capabilities.getMaxAnisotropy());
   function streamed(w, h) {
     const t = new THREE.DataTexture(null, w, h); t.source.dataReady = false; t.colorSpace = THREE.SRGBColorSpace; t.flipY = false;
     t.minFilter = THREE.LinearMipmapLinearFilter; t.magFilter = THREE.LinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; t.needsUpdate = true; return t;
@@ -272,15 +272,16 @@ export function createScene(el) {
     return -1;
   }
 
-  const chars = createCharacters({ scene, at, camQ, F, aniso: Math.min(8, renderer.capabilities.getMaxAnisotropy()) });
+  const chars = createCharacters({ scene, at, camQ, F, aniso: Math.min(4, renderer.capabilities.getMaxAnisotropy()) });
 
-  const N = 70, R = rng(8), eg = new THREE.BufferGeometry(), ep = new Float32Array(N * 3);
+  const N = 42, R = rng(8), eg = new THREE.BufferGeometry(), ep = new Float32Array(N * 3);
   const seeds = Array.from({ length: N }, () => [R() * 16 - 8, R() * 4, R() * 9 - 5, .1 + R() * .3]);
   eg.setAttribute('position', new THREE.BufferAttribute(ep, 3));
-  const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: '#ffd24a', size: .035, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: '#ffd24a', size: .038, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending }));
   embers.frustumCulled = false; scene.add(embers);
 
-  const ratio = COARSE ? Math.min(2, devicePixelRatio) : Math.min(2, Math.max(devicePixelRatio, Math.min(1.5, Math.sqrt(4.7e6 / (innerWidth * innerHeight)))));
+  // Never supersample above native devicePixelRatio; cap at 1.5x so integrated laptop GPUs stay 60fps smooth and crisp
+  const ratio = Math.min(COARSE ? 1.5 : 1.5, devicePixelRatio || 1);
   let seats = 4;
   function resize() {
     measure(); renderer.setPixelRatio(ratio); renderer.setSize(innerWidth, innerHeight, false);
@@ -299,9 +300,10 @@ export function createScene(el) {
   const calm = matchMedia('(prefers-reduced-motion:reduce)').matches;
   renderer.debug.checkShaderErrors = false; // the check blocks the page while the driver compiles
   const loop = () => {
+    if (document.hidden) return;
     timer.update(); const raw = timer.getDelta(), dt = Math.min(.05, raw), T = timer.getElapsed(); now += dt * speed;
     if (alt) { alt.update(dt, T); return renderer.render(alt.scene, alt.camera); }
-    for (const a of [...anims]) {
+    if (anims.size) for (const a of [...anims]) {
       if (now < a.start) continue;
       const k = Math.min(1, (now - a.start) / a.dur), e = k < .5 ? 4 * k ** 3 : 1 - (-2 * k + 2) ** 3 / 2, { g } = a.o;
       g.position.lerpVectors(a.p0, a.t.p, e); g.position.y += Math.sin(PI * e) * a.arc;
@@ -313,7 +315,7 @@ export function createScene(el) {
     const d = THREE.MathUtils.euclideanModulo(turnAngle - ring.head.value + PI, PI * 2) - PI;
     ring.head.value += d * f * .7; ring.dir.value = dir; ring.t.value = T;
     body.scale.z = lid.position.z = deckH; body.material.uniforms.layers.value = Math.max(3, deckH / .35 * 34);
-    seeds.forEach(([x, y, z, v], i) => { ep[i * 3] = x + Math.sin(T * v * 2 + i) * .4; ep[i * 3 + 1] = (y + T * v) % 4; ep[i * 3 + 2] = z; });
+    for (let i = 0; i < N; i++) { const s = seeds[i]; ep[i * 3] = s[0] + Math.sin(T * s[3] * 2 + i) * .4; ep[i * 3 + 1] = (s[1] + T * s[3]) % 4; ep[i * 3 + 2] = s[2]; }
     eg.attributes.position.needsUpdate = true;
     if (!calm) look.lerp(lookTo, 1 - Math.exp(-dt * 4));
     shake = calm ? 0 : shake * Math.exp(-dt * 7);

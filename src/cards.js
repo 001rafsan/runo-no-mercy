@@ -7,8 +7,8 @@ export const CW = 384, CH = 595;
 export const HEX = { r: ['#c8143a', '#a60f2c'], g: ['#23a04a', '#157a38'], y: ['#f2d512', '#dcab2c'], b: ['#0f7dc0', '#0b5488'], w: ['#2d2b30', '#19181b'] };
 const INK = '#17161a', NUM = '"Arimo",Arial,Helvetica,sans-serif', LOGO = '"Lilita One",Impact,sans-serif';
 const canvas = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h });
-// card faces drawn 1.25x sharper on computers; phones keep the lighter size to save memory
-const Q = typeof matchMedia !== 'undefined' && !matchMedia('(pointer: coarse)').matches ? 1.25 : 1;
+// 384x595 is already sharper than on-screen card size; keeping Q=1 cuts card VRAM & load time by ~36% on all laptops
+const Q = 1;
 // software canvases: no GPU raster, and the upload is a plain copy
 const face = () => { const k = canvas(Math.round(CW * Q), Math.round(CH * Q)), g = k.getContext('2d', { willReadFrequently: true }); g.scale(Q, Q); return [k, g]; };
 

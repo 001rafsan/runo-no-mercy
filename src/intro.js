@@ -84,9 +84,11 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
   const decks = {}, backs = {}, deckOf = r => decks[r] ??= LISTS[r].map(() => null), paintOne = () => { const d = decks[rules], i = d.indexOf(null); if (i >= 0) d[i] = sprite(...LISTS[rules][i], rules); };
   let deck = deckOf(rules);
   const R = rng(31), spawn = (c, z) => { const a = R() * PI * 2, q = .34 + R() * .75; return Object.assign(c, { x: Math.cos(a) * q * 1.5, y: Math.sin(a) * q, z, rot: R() * 7, vr: (R() - .5) * .5, flip: R() * 7, vf: .25 + R() * .7, face: Math.floor(R() * 10) }); };
-  const cards = Array.from({ length: coarse ? 15 : 24 }, (_, i, n = coarse ? 15 : 24) => spawn({}, .15 + i / n * 1.7));
+  const cards = Array.from({ length: coarse ? 12 : 16 }, (_, i, n = coarse ? 12 : 16) => spawn({}, .15 + i / n * 1.7));
 
-  function resize() { const d = Math.min(devicePixelRatio || 1, coarse ? 1.25 : 1.75); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); }
+  let portalBox = null;
+  function measurePortal() { portalBox = portal.getBoundingClientRect(); }
+  function resize() { const d = Math.min(devicePixelRatio || 1, 1.25); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); measurePortal(); }
   addEventListener('resize', resize); resize();
 
   // cards fade out where there is text, once the menu has settled
@@ -107,10 +109,12 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
     }
   }
   let raf = 0;
-  const startLoop = () => { if (!raf) { frame.t = undefined; raf = requestAnimationFrame(frame); } };
+  const startLoop = () => { measurePortal(); if (!raf) { frame.t = undefined; raf = requestAnimationFrame(frame); } };
   function frame(now) {
     if (!open) { raf = 0; return; }
-    raf = requestAnimationFrame(frame); if (!backs[rules]) backs[rules] = sprite('w', 'back', rules); else paintOne(); const dt = Math.min(40, now - (frame.t ?? now)); frame.t = now;
+    raf = requestAnimationFrame(frame);
+    if (document.hidden) return;
+    if (!backs[rules]) backs[rules] = sprite('w', 'back', rules); else paintOne(); const dt = Math.min(40, now - (frame.t ?? now)); frame.t = now;
     const k = Math.min(1, dt * .009); rotX += (toX - rotX) * k; rotY += (toY - rotY) * k; fade = Math.min(1, fade + dt / 800);
     for (const c of cards) { c.z -= dt / 1000 * (calm ? 0 : .012 + rush * .95); c.rot += c.vr * dt / 1000 * (1 + rush * 3); c.flip += c.vf * dt / 1000 * (1 + rush * 3); if (c.z < .1) spawn(c, 1.85); }
 
@@ -120,11 +124,11 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
     drawCards(dt, false, 1);
     const sh = g.createLinearGradient(0, H * .52, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.88)'); g.fillStyle = sh; g.fillRect(0, H * .52, W, H * .48);
 
-    const b = portal.getBoundingClientRect(), e = expansion, cx = b.left + b.width / 2, cy = b.top + b.height / 2, bw = b.width * maskScale, bh = b.height * maskScale;
+    const b = portalBox || (portalBox = portal.getBoundingClientRect()), e = expansion, cx = b.left + b.width / 2, cy = b.top + b.height / 2, bw = b.width * maskScale, bh = b.height * maskScale;
     const w = bw + (W - bw) * e, h = bh + (H - bh) * e, s = maskScale, x = cx + (W / 2 - cx) * e, y = cy + (H / 2 - cy) * e;
     if (w > 1 && h > 1) {
       windowPath(g, x, y, w, h, b.width * .25 * (1 - e) * Math.max(s, e), rotX * (1 - e), rotY * (1 - e));
-      if (e < 1) { g.save(); g.lineJoin = 'round'; g.strokeStyle = LOOK[rules][m].light[0]; for (let i = 1; i <= 12; i++) { g.globalAlpha = .075 * (1 - e); g.lineWidth = i * i * .75 * Math.min(1, b.width / 300); g.stroke(); } g.restore(); } // glow; a canvas shadow this large drops frames
+      if (e < 1) { g.save(); g.lineJoin = 'round'; g.strokeStyle = LOOK[rules][m].light[0]; for (let i = 1; i <= 4; i++) { g.globalAlpha = .16 * (1 - e) / i; g.lineWidth = i * i * 5.2 * Math.min(1, b.width / 300); g.stroke(); } g.restore(); }
       g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill(); g.globalCompositeOperation = 'source-over';
       if (e < 1) { const q = g.createLinearGradient(x - w / 2, y - h / 2, x + w / 2, y + h / 2); q.addColorStop(0, `rgba(255,255,255,${.6 * (1 - e)})`); q.addColorStop(.45, `rgba(255,255,255,${.08 * (1 - e)})`); q.addColorStop(1, `rgba(255,255,255,${.4 * (1 - e)})`); g.strokeStyle = q; g.lineWidth = 1.5; g.stroke(); }
     }
@@ -136,7 +140,7 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
   // keep the featured character centred in the window at every window size
   function aim(now) {
     if (leaving) return S.home(5);
-    const b = portal.getBoundingClientRect(), q = S.slots[MODES[m].seats[shot]] || S.slots[0], size = q.h * 1.13;
+    const b = portalBox || (portalBox = portal.getBoundingClientRect()), q = S.slots[MODES[m].seats[shot]] || S.slots[0], size = q.h * 1.13;
     S.view(q.x, q.y - q.h * .49, b.width * 1.12 / (size * L.k), b.left + b.width / 2 - W / 2, b.top + b.height / 2 - H / 2, now ? 0 : 5);
   }
   let leaving = false;

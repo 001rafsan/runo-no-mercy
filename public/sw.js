@@ -1,7 +1,7 @@
 // RUNO as an app: works offline against the bots once opened. Pages come from the network first (always the newest
 // version when online); the build's files never change name-for-content, so they are served from the cache.
 // Works at the site root and under a sub-folder (GitHub Pages: /runo-no-mercy/) alike.
-const CACHE = 'runo-v2', B = new URL(self.registration.scope).pathname, at = p => B + p.replace(/^\//, ''),
+const CACHE = 'runo-v4', B = new URL(self.registration.scope).pathname, at = p => B + p.replace(/^\//, ''),
   rel = u => '/' + u.pathname.slice(B.length), FILE = /^\/(assets|fonts|chars)\/|\.(png|webp|webmanifest)$/,
   SHELL = ['', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'mascots.webp'].map(at);
 self.addEventListener('install', e => { self.skipWaiting(); e.waitUntil(caches.open(CACHE).then(c => c.addAll(SHELL)).catch(() => {})); });
@@ -22,7 +22,7 @@ self.addEventListener('fetch', e => {
   if (r.mode === 'navigate') { // network first, the saved page when offline (any game link opens the game)
     const admin = p.startsWith('/admin');
     e.respondWith((async () => {
-      try { const res = await fetch(r); if (res.ok && !admin) (await caches.open(CACHE)).put(at(''), res.clone()); return res; }
+      try { const res = await fetch(r.url, { cache: 'no-cache' }); if (res.ok && !admin) (await caches.open(CACHE)).put(at(''), res.clone()); return res; }
       catch { return (await caches.match(at(admin ? 'admin/' : ''))) || Response.error(); }
     })()); return;
   }

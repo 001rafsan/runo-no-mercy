@@ -47,7 +47,14 @@
 
 - এটা একটা PWA: Chrome/Edge-এ সেটিংস → "অ্যাপ ইনস্টল করো" (ফোনে মেনুর শিটেও আছে)। iPhone-এ Safari → Share → Add to Home Screen।
 - `public/sw.js` প্রথমবার খোলার পর ফাইলগুলো ক্যাশে রাখে, তাই পরে নেট ছাড়াও বটের সঙ্গে খেলা যায়। অনলাইন রুমে নেট লাগে।
-- Play Store-এর APK লাগলে এই সাইট থেকেই TWA (Bubblewrap) বা Capacitor দিয়ে বানানো যায়।
+- Android APK (Capacitor, লাইভ সাইটটাই খোলে, প্রথমবার খোলার পর নেট ছাড়াও বটের সঙ্গে খেলা যায়):
+  ```
+  set VITE_SERVER=https://runo.uno-no-mercy-3d.workers.dev
+  set VITE_SITE=https://001rafsan.github.io/runo-no-mercy
+  npm run apk
+  ```
+  APK তৈরি হয় `android/app/build/outputs/apk/release/app-release.apk`-এ। সাইন করার চাবি `%USERPROFILE%\.runo\runo-release.keystore` আর `keystore.properties`-এ থাকে। এটা হারালে পরে আর আপডেট দেওয়া যাবে না, তাই ব্যাকআপ রাখো আর কখনো git-এ দিও না।
+  প্রতিবার নতুন APK দেওয়ার আগে `android/app/build.gradle`-এ `versionCode` এক বাড়াও।
 
 ## নিরাপত্তা আর অনেক খেলোয়াড়
 
@@ -58,6 +65,17 @@
 - CSP, X-Frame-Options ইত্যাদি হেডার আছে (`public/_headers`, `server/lan.js`)।
 - লোড টেস্ট (একটা সার্ভারে, ৪ জনের রুম): ১০০ জন ৪০ সেকেন্ড, ৮,৩৫০টা চাল, ০টা এরর, কারো কার্ড ফাঁস হয়নি। ২০০ জনেও ০টা এরর।
 - সীমা: ব্রাউজারের কোড সবসময় খুলে দেখা যায়, তাই আসল সুরক্ষা সার্ভারের এই ডিজাইনে। Cloudflare-এ সব রুম একটা Durable Object-এ চলে, যা কয়েকশো খেলোয়াড়ের জন্য যথেষ্ট।
+
+## পুশ করলেই আপডেট
+
+- `main`-এ পুশ করলে GitHub Actions টেস্ট চালায়, তারপর সাইট (GitHub Pages) আর গেম সার্ভার (Cloudflare) দুটোই নিজে থেকে আপডেট করে।
+- Cloudflare অংশের জন্য একবার রিপোর Settings → Secrets and variables → Actions-এ দুটো secret দিতে হবে:
+  - `CLOUDFLARE_API_TOKEN`: Cloudflare ড্যাশবোর্ড → My Profile → API Tokens → "Edit Cloudflare Workers" টেমপ্লেট দিয়ে বানাও।
+  - `CLOUDFLARE_ACCOUNT_ID`: `npx wrangler whoami` চালালে যে Account ID দেখায়।
+  এগুলো না থাকলে ধাপটা বাদ যায়, শুধু সাইট আপডেট হয়।
+- যারা গেম খুলে রেখেছে, তাদের পেজ ৩ মিনিট পরপর (আর অ্যাপে ফিরলেই) নতুন ভার্সন খোঁজে। নতুন পেলে মেনুতে থাকা অবস্থায় নিজে রিলোড হয়, খেলার মাঝখানে কখনো না।
+- APK লাইভ সাইটটাই খোলে, তাই একবার ইনস্টল করলেই চলে। নতুন APK লাগে শুধু অ্যাপের নাম, আইকন বা অ্যান্ড্রয়েড অংশ বদলালে।
+- GitHub Pages নিজের CDN-এ পেজ প্রায় ১০ মিনিট পর্যন্ত রেখে দেয়, তাই পুশের পর সবার কাছে পৌঁছাতে কয়েক মিনিট লাগতে পারে।
 
 ## ফাইল
 

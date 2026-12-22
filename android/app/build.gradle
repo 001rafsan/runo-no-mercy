@@ -16,9 +16,20 @@ android {
             ignoreAssetsPattern '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    // signing key lives outside the project: %USERPROFILE%/.runo/keystore.properties (keep it safe, updates need it)
+    def keyFile = new File(System.getenv('USERPROFILE') ?: System.getenv('HOME') ?: '', '.runo/keystore.properties')
+    signingConfigs {
+        if (keyFile.exists()) {
+            release {
+                def k = new Properties(); keyFile.withInputStream { k.load(it) }
+                storeFile file(k.storeFile); storePassword k.storePassword; keyAlias k.keyAlias; keyPassword k.keyPassword
+            }
+        }
+    }
     buildTypes {
         release {
             minifyEnabled false
+            if (keyFile.exists()) signingConfig signingConfigs.release
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }
     }

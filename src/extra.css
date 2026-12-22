@@ -34,11 +34,11 @@ dialog .dback, #lg-back.dback { flex: none; width: 44px; min-height: 44px; paddi
 #people { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; } #people .person { margin: 0; grid-template-columns: 40px 1fr; gap: 8px; } #people .person:first-child { grid-column: 1 / -1; grid-template-columns: 40px 1fr auto auto; }
 #people .person img { width: 40px; height: 40px; border-radius: 12px; } #people .person input, #people .person button { height: 40px; min-height: 40px; }
 .menu-on #chat-bar, .login-on #chat-bar, body:has(#account.on) #chat-bar { opacity: 0; pointer-events: none; }
-#chat-bar { position: fixed; left: clamp(148px, 15.6vw, 232px); bottom: clamp(114px, 16vh, 170px); z-index: 8; display: flex; flex-direction: column; align-items: flex-start; gap: 5px; transition: opacity .3s; }
-#chat-toggle { width: 32px; height: 22px; margin-left: 44px; border-radius: 999px; display: grid; place-items: center; background: rgba(24, 10, 14, .78); color: #fff; box-shadow: inset 0 0 0 1.2px rgba(255, 255, 255, .2), 0 6px 16px -8px #000; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); cursor: pointer; transition: transform .32s var(--out), background .2s; }
-#chat-toggle:hover { background: rgba(48, 18, 26, .92); transform: scale(1.08); }
-#chat-toggle svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .32s var(--out); }
-#chat-bar.up #chat-toggle svg { transform: rotate(180deg); }
+#chat-bar { position: fixed; left: clamp(148px, 15.6vw, 232px); bottom: clamp(114px, 16vh, 170px); z-index: 8; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; transition: opacity .3s; }
+#chat-toggle { height: 28px; padding: 0 12px 0 13px; margin-left: 34px; border-radius: 999px; display: inline-flex; align-items: center; gap: 5px; background: rgba(24, 10, 14, .82); color: #fff; font: 600 12.5px/1 var(--ui); letter-spacing: .01em; box-shadow: inset 0 0 0 1.2px rgba(255, 255, 255, .22), 0 8px 18px -8px #000; -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); cursor: pointer; transition: transform .32s var(--out), opacity .26s ease, background .2s; }
+#chat-toggle:hover { background: rgba(48, 18, 26, .94); transform: scale(1.05); }
+#chat-toggle svg { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 2.5; stroke-linecap: round; stroke-linejoin: round; }
+#chat-bar:not(.up) #chat-toggle { opacity: 0; pointer-events: none; transform: translateY(10px) scale(.9); }
 #chat-row { position: relative; display: flex; align-items: center; gap: 7px; transform: translateY(0) scale(1); opacity: 1; transition: transform .38s var(--out), opacity .28s ease; }
 #chat-bar.up #chat-row { transform: translateY(-26px) scale(.86); opacity: 0; pointer-events: none; }
 #chat-emo { width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; padding: 0; background: rgba(24, 10, 14, .82); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .18), 0 8px 20px -10px #000; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: transform .2s var(--out), background .2s; cursor: pointer; }
@@ -58,19 +58,19 @@ dialog .dback, #lg-back.dback { flex: none; width: 44px; min-height: 44px; paddi
 .seat:first-child .say:not(.emo).go { animation: say-head 2.1s cubic-bezier(.2, 1.4, .4, 1); }
 @keyframes say-head { 0% { opacity: 0; transform: translate(-22%, -75%) scale(.45); } 14%, 80% { opacity: 1; transform: translate(-22%, -100%) scale(1); } 100% { opacity: 0; transform: translate(-22%, -118%) scale(.95); } }
 .say.emo { background: transparent !important; border: 0 !important; box-shadow: none !important; padding: 0 !important; line-height: 1; }
-.say.emo .emo-img { width: 138px; height: 138px; display: block; filter: drop-shadow(0 12px 18px rgba(0, 0, 0, .48)); }
+.say.emo img.emo-img { position: static; width: 146px; height: 146px; display: block; border: 0 !important; border-radius: 0 !important; object-fit: contain !important; background: none !important; filter: drop-shadow(0 14px 20px rgba(0, 0, 0, .48)); }
 .say.emo.go { animation: emo-hop 2.4s cubic-bezier(.22, 1, .36, 1); }
 @keyframes emo-hop {
-  0% { opacity: 0; transform: translate(-28%, -55%) scale(.35) rotate(-10deg); }
-  14% { opacity: 1; transform: translate(-28%, -112%) scale(1.14) rotate(7deg); }
-  28% { transform: translate(-28%, -84%) scale(.94) rotate(-5deg); }
-  42% { transform: translate(-28%, -108%) scale(1.1) rotate(6deg); }
-  56% { transform: translate(-28%, -88%) scale(.96) rotate(-4deg); }
-  70% { transform: translate(-28%, -102%) scale(1.06) rotate(3deg); }
-  84% { opacity: 1; transform: translate(-28%, -95%) scale(1) rotate(0deg); }
-  100% { opacity: 0; transform: translate(-28%, -128%) scale(.86) rotate(-4deg); }
+  0% { opacity: 0; transform: translate(-48%, -55%) scale(.35) rotate(-10deg); }
+  14% { opacity: 1; transform: translate(-48%, -114%) scale(1.14) rotate(7deg); }
+  28% { transform: translate(-48%, -84%) scale(.94) rotate(-5deg); }
+  42% { transform: translate(-48%, -110%) scale(1.1) rotate(6deg); }
+  56% { transform: translate(-48%, -88%) scale(.96) rotate(-4deg); }
+  70% { transform: translate(-48%, -104%) scale(1.06) rotate(3deg); }
+  84% { opacity: 1; transform: translate(-48%, -96%) scale(1) rotate(0deg); }
+  100% { opacity: 0; transform: translate(-48%, -130%) scale(.86) rotate(-4deg); }
 }
-@media (max-width: 640px) { #chat-bar { left: 10px; bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 62px); } #chat-toggle { margin-left: 4px; } #chat-in { width: 112px; font-size: 12.5px; } #emo-tray { bottom: auto; top: 44px; } }
+@media (max-width: 640px) { #chat-bar { left: 10px; bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 62px); } #chat-toggle { margin-left: 0; } #chat-in { width: 112px; font-size: 12.5px; } #emo-tray { bottom: auto; top: 44px; } }
 #d-set .acts { margin-top: 14px; }
 #d-challenge { width: min(500px, calc(100vw - 24px)); text-align: center; }
 #d-challenge p { margin: 0 0 18px; color: var(--mute); font-size: 16px; line-height: 1.5; }

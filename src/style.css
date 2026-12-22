@@ -16,7 +16,7 @@ button:focus-visible, select:focus-visible, input:focus-visible, summary:focus-v
 #back { right: 118px; background: #1b070bcc; box-shadow: inset 0 0 0 3px #ffffff2e; display: grid; place-items: center; } #back:hover { background: #3a0c14; transform: translateX(-4px); } #back svg { width: 46px; fill: none; stroke: #ffd9c9; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 
 #seats { inset: 0; } .seat { position: absolute; border-radius: 26px; transition: filter .3s, opacity .3s; } .seat > * { position: absolute; }
-.seat img, .seat video { left: 4%; top: 0; width: 92%; height: 100%; object-fit: cover; border-radius: 26px 26px 0 0; border: 6px solid #17161a; } .seat video { transform: scaleX(-1); }
+.seat > img, .seat > video { left: 4%; top: 0; width: 92%; height: 100%; object-fit: cover; border-radius: 26px 26px 0 0; border: 6px solid #17161a; } .seat > video { transform: scaleX(-1); }
 .seat.out .count, .seat.out .plate { filter: grayscale(1) brightness(.5); }
 .seat.target { pointer-events: auto; outline: 7px solid #ffe51a; box-shadow: 0 0 40px #ffcf1a, inset 0 0 50px #ffcf1a40; animation: throb .7s infinite alternate; }
 @keyframes throb { to { outline-offset: 7px; } }

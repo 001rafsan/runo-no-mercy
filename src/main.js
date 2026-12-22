@@ -64,18 +64,20 @@ const localTable = n => [{ name: cfg.name, char: cfg.char }, ...CHARS.filter(c =
 function toast(t, ms = 2000) { $('toast').innerHTML = ''; $('toast').append(Object.assign(document.createElement('span'), { textContent: t })); $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms); }
 function burst(t, color = '#fff') { const b = $('burst'); b.textContent = t; b.style.color = color; b.style.fontSize = t.length > 9 ? L.tall ? '104px' : '120px' : ''; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
 // Speech bubble at a player's seat
-function emoImg(em) {
+function emoImg(em, hd = false) {
   const hex = [...em].map(c => c.codePointAt(0).toString(16)).filter(h => h !== 'fe0f').join('-');
   const img = Object.assign(document.createElement('img'), {
     className: 'emo-img', alt: em, draggable: false, decoding: 'async',
-    src: `https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/${hex}.png`,
+    src: hd
+      ? `https://cdn.jsdelivr.net/gh/iamcal/emoji-data@master/img-apple-160/${hex}.png`
+      : `https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/${hex}.png`,
   });
   img.onerror = () => img.replaceWith(document.createTextNode(em));
   return img;
 }
 function say(p, text, mood = '') {
   const e = seatEl(p).querySelector('.say');
-  if (mood === 'emo') e.replaceChildren(emoImg(text)); else e.textContent = text;
+  if (mood === 'emo') e.replaceChildren(emoImg(text, true)); else e.textContent = text;
   e.className = 'say ' + mood; void e.offsetWidth; e.classList.add('go');
 }
 
@@ -89,7 +91,7 @@ function layout() { // after a resize or a change of table
     const s = S.slots[i]; el.hidden = !s || !G || i >= G.n; if (!s) return; const w = Math.min(s.w, s.h * 1.05), x = s.x - w / 2, y = s.y - s.h, put = (q, X, Y) => { const e = el.querySelector(q); e.style.left = X - x + 'px'; e.style.top = Y - y + 'px'; };
     el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${s.h}px`; put('.plate', ...s.plate); put('.count', ...s.count);
     const b = el.querySelector('.say');
-    if (i === 0) { b.style.top = '-14px'; b.style.left = w * .24 + 'px'; b.style.right = 'auto'; }
+    if (i === 0) { b.style.top = '-22px'; b.style.left = w * .08 + 'px'; b.style.right = 'auto'; }
     else { b.style.top = Math.max(6 - y, s.h * .1) + 'px'; b.style.left = s.x < L.W * .62 ? w * .72 + 'px' : 'auto'; b.style.right = s.x < L.W * .62 ? 'auto' : w * .8 + 'px'; }
   });
 }
@@ -386,7 +388,7 @@ function autoCloseChat() {
   clearTimeout(chatHideT);
   chatHideT = setTimeout(() => { if (document.activeElement !== chatIn && emoTray.hidden) setChatOpen(false); }, 650);
 }
-chatToggle.onclick = e => { e.stopPropagation(); setChatOpen(chatBar.classList.contains('up')); };
+chatToggle.onclick = e => { e.stopPropagation(); setChatOpen(true); };
 function showChat(p, { emoji, text }) {
   if (!G || p < 0 || p >= G.n) return;
   say(p, emoji || text, emoji ? 'emo' : '');
@@ -408,7 +410,12 @@ emoTray.replaceChildren(...EMOJIS.map(em => {
   return b;
 }));
 emoBtn.onclick = e => { e.stopPropagation(); clearTimeout(chatHideT); setChatOpen(true); emoTray.hidden = !emoTray.hidden; emoBtn.setAttribute('aria-expanded', String(!emoTray.hidden)); };
-document.addEventListener('pointerdown', e => { if (!emoTray.hidden && !e.target.closest?.('#chat-bar')) { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); } });
+document.addEventListener('pointerdown', e => {
+  if (!e.target.closest?.('#chat-bar')) {
+    if (!emoTray.hidden) { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); }
+    if (!chatBar.classList.contains('up')) setChatOpen(false);
+  }
+});
 $('chat-form').onsubmit = e => {
   e.preventDefault(); const text = chatIn.value.trim(); if (!text) return;
   chatIn.value = ''; chatIn.blur(); sendChat({ text });
@@ -583,6 +590,19 @@ addEventListener('beforeinstallprompt', e => { e.preventDefault(); installAsk = 
 addEventListener('appinstalled', () => { installAsk = null; installRow(); note('RUNO অ্যাপ ইনস্টল হয়েছে'); });
 $('s-install').onclick = async () => { if (!installAsk) return; installAsk.prompt(); await installAsk.userChoice.catch(() => {}); installAsk = null; installRow(); };
 installRow();
-if (import.meta.env.PROD && !native && 'serviceWorker' in navigator) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js', { scope: import.meta.env.BASE_URL }).then(() => navigator.serviceWorker.ready).then(r => r.active?.postMessage({ cache: performance.getEntriesByType('resource').map(e => e.name) })).catch(() => {});
+if (import.meta.env.PROD && !(native && location.hostname === 'localhost') && 'serviceWorker' in navigator) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js', { scope: import.meta.env.BASE_URL }).then(() => navigator.serviceWorker.ready).then(r => r.active?.postMessage({ cache: performance.getEntriesByType('resource').map(e => e.name) })).catch(() => {});
 // a touch shows the rising wave on buttons, the same as a mouse hover
 addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const b = e.target.closest?.('button'); if (!b) return; b.classList.add('tap'); setTimeout(() => b.classList.remove('tap'), 650); }, { passive: true });
+
+// a new version pushed to GitHub reaches everyone by itself: the page checks now and then and reloads at a calm
+// moment (on the menu, nothing open), never in the middle of a game
+if (import.meta.env.PROD) {
+  let fresh = false;
+  const calm = () => menu.open && !document.querySelector('dialog[open]') && !online;
+  const check = async () => {
+    if (!fresh) try { const v = await (await fetch(import.meta.env.BASE_URL + 'version.json?t=' + Date.now(), { cache: 'no-store' })).json(); fresh = !!v.b && v.b !== __BUILD__; } catch {}
+    if (fresh && calm()) location.reload();
+  };
+  setInterval(check, 3 * 60_000); setInterval(() => { if (fresh && calm()) location.reload(); }, 5000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) check(); });
+}

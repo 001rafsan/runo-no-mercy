@@ -62,7 +62,20 @@ const localTable = n => [{ name: cfg.name, char: cfg.char }, ...CHARS.filter(c =
 function toast(t, ms = 2000) { $('toast').innerHTML = ''; $('toast').append(Object.assign(document.createElement('span'), { textContent: t })); $('toast').classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => $('toast').classList.remove('on'), ms); }
 function burst(t, color = '#fff') { const b = $('burst'); b.textContent = t; b.style.color = color; b.style.fontSize = t.length > 9 ? L.tall ? '104px' : '120px' : ''; b.classList.remove('go'); void b.offsetWidth; b.classList.add('go'); }
 // Speech bubble at a player's seat
-function say(p, text, mood = '') { const e = seatEl(p).querySelector('.say'); e.textContent = text; e.className = 'say ' + mood; void e.offsetWidth; e.classList.add('go'); }
+function emoImg(em) {
+  const hex = [...em].map(c => c.codePointAt(0).toString(16)).filter(h => h !== 'fe0f').join('-');
+  const img = Object.assign(document.createElement('img'), {
+    className: 'emo-img', alt: em, draggable: false, decoding: 'async',
+    src: `https://cdn.jsdelivr.net/npm/emoji-datasource-apple@15.1.2/img/apple/64/${hex}.png`,
+  });
+  img.onerror = () => img.replaceWith(document.createTextNode(em));
+  return img;
+}
+function say(p, text, mood = '') {
+  const e = seatEl(p).querySelector('.say');
+  if (mood === 'emo') e.replaceChildren(emoImg(text)); else e.textContent = text;
+  e.className = 'say ' + mood; void e.offsetWidth; e.classList.add('go');
+}
 
 // ---- seats on screen
 $('seats').append(...Array.from({ length: 7 }, (_, i) => { const d = document.createElement('div'); d.className = 'seat'; d.innerHTML = `${i ? '' : '<img alt="" hidden><video muted playsinline autoplay hidden></video>'}<div class="plate"><b></b><small>চাল দিচ্ছে</small><u></u></div><i class="count"></i><div class="say"></div>`; return d; }));
@@ -354,23 +367,29 @@ addEventListener('keydown', e => {
 });
 $('deck').onclick = drawCard; $('take').onclick = drawCard; $('uno').onclick = sayUno; $('catch').onclick = shoutCatch;
 
-// ---- in-game emoji & text chat
-const EMOJIS = ['😂', '🔥', '😈', '😱', '😭', '👏', '💀', '❤️', '😤', '🎉'];
+// ---- in-game emoji & text chat (Apple-style emojis)
+const EMOJIS = ['😂', '😀', '😍', '🥶', '🥴', '🥺', '💩', '😈', '🤡', '💀', '👺', '😡', '😱', '😭', '👻'];
 const emoTray = $('emo-tray'), emoBtn = $('chat-emo'), chatIn = $('chat-in');
+emoBtn.replaceChildren(emoImg('😀'));
 function showChat(p, { emoji, text }) {
   if (!G || p < 0 || p >= G.n) return;
   say(p, emoji || text, emoji ? 'emo' : '');
   sfx.tick();
-  if (emoji) S.chars.act(at(p), ['😭', '💀', '😱'].includes(emoji) ? 'cry' : 'joy', 1.4);
+  if (emoji) S.chars.act(at(p), ['😭', '💀', '😱', '🥶', '🥺', '😡'].includes(emoji) ? 'cry' : 'joy', 1.4);
   else S.chars.act(at(p), 'toss');
 }
 function sendChat(payload) {
   if (online) net.send({ t: 'chat', ...payload });
   else showChat(me, payload);
 }
-emoTray.replaceChildren(...EMOJIS.map(em => Object.assign(document.createElement('button'), {
-  type: 'button', textContent: em, onclick: () => { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); sendChat({ emoji: em }); },
-})));
+emoTray.replaceChildren(...EMOJIS.map(em => {
+  const b = Object.assign(document.createElement('button'), {
+    type: 'button', title: em, ariaLabel: em,
+    onclick: () => { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); sendChat({ emoji: em }); },
+  });
+  b.append(emoImg(em));
+  return b;
+}));
 emoBtn.onclick = e => { e.stopPropagation(); emoTray.hidden = !emoTray.hidden; emoBtn.setAttribute('aria-expanded', String(!emoTray.hidden)); };
 document.addEventListener('pointerdown', e => { if (!emoTray.hidden && !e.target.closest?.('#chat-bar')) { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); } });
 $('chat-form').onsubmit = e => {

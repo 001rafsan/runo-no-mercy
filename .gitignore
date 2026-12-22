@@ -29,3 +29,12 @@ ui-debug.log*
 # OS / editor artifacts
 .DS_Store
 Thumbs.db
+
+# Android app build output
+app-dist/
+android/app/build/
+android/.gradle/
+android/build/
+android/local.properties
+*.apk
+*.keystore

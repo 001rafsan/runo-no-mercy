@@ -36,7 +36,7 @@ export function attach(server, options = {}) {
     if (new URL(req.url, 'http://x').pathname !== '/ws') return;
     wss.handleUpgrade(req, sock, head, ws => {
       const far = /^(::1|::ffff:127\.|127\.)/.test(req.socket.remoteAddress) && req.headers['cf-connecting-ip']; // came through a tunnel
-      const c = hub.open(s => ws.send(s), far || 'lan'); let up = true;
+      const c = hub.open(s => ws.send(s), far || 'lan', far || req.socket.remoteAddress); let up = true; if (c.refused) return ws.close(1013);
       const beat = setInterval(() => { if (!up) return ws.terminate(); up = false; ws.ping(); }, 15_000);
       ws.on('pong', () => { up = true; }); ws.on('error', () => {}); ws.on('close', () => { clearInterval(beat); c.close(); });
       ws.on('message', d => c.message(String(d)).catch(e => console.error(e)));

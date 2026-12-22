@@ -29,7 +29,7 @@ export function applyMove(g, p, a) {
   if (g.turn !== p) return false;
   if (a.t === 'play') return g.play(a.id, a);
   if (a.t === 'roulette') { if (g.phase !== 'roulette' || !COLORS.includes(a.color)) return false; g.roulette(a.color); return true; }
-  if (a.t === 'challenge') { if (g.phase !== 'challenge' || typeof a.yes !== 'boolean') return false; g.challenge(a.yes); return true; }
+  if (a.t === 'challenge') { if (g.phase !== 'challenge' || typeof a.yes !== 'boolean') return false; return g.challenge(a.yes) || true; } // the result, for the server to tell
   if (a.t === 'draw') { if (g.phase !== 'play' || (!g.pending && g.playable().length)) return false; g.draw(); return true; }
   return false;
 }

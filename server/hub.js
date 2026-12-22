@@ -42,10 +42,25 @@ async function same(a, b) {
   const enc = s => crypto.subtle.digest('SHA-256', new TextEncoder().encode(s)), [x, y] = await Promise.all([enc(a), enc(b)]);
   const p = new Uint8Array(x), q = new Uint8Array(y); let d = 0; for (let i = 0; i < p.length; i++) d |= p[i] ^ q[i]; return d === 0;
 }
+// Shuffles on the server use the operating system's random source: there is no seed a player could guess or brute-force
+const secureRnd = () => crypto.getRandomValues(new Uint32Array(1))[0] / 4294967296;
+// Card ids are shuffled per round, so an id says nothing about the card behind it
+function maskIds(r) {
+  const g = r.game, n = g.deck.length + g.pile.length + g.aside.length + g.hands.reduce((a, h) => a + h.length, 0), perm = Array.from({ length: n }, (_, i) => i);
+  for (let i = n - 1; i > 0; i--) { const j = Math.floor(secureRnd() * (i + 1)); [perm[i], perm[j]] = [perm[j], perm[i]]; }
+  r.pub = perm; r.real = []; perm.forEach((q, i) => { r.real[q] = i; });
+}
+// What seat p may know: its own hand, the discard pile, everyone's counts. Nothing about the deck or other hands.
+function viewFor(r, p) {
+  const g = r.game, s = g.snapshot(), open = g.phase === 'over', pub = c => ({ id: r.pub[c.id], c: c.c, v: c.v }), hide = c => ({ id: r.pub[c.id], c: 'x', v: 'x' });
+  return { ...s, deck: s.deck.length, aside: s.aside.length, pile: s.pile.map(pub), hands: s.hands.map((h, q) => h.map(q === p || open ? pub : hide)),
+    drawn: s.drawn != null && g.turn === p ? r.pub[s.drawn] : null, challenger: s.challenger ? { by: s.challenger.by, prevColor: s.challenger.prevColor, guilty: null } : null };
+}
+const MAX_PER_IP = 300; // one school or office network can still bring a big crowd
 export class Hub {
   // store: SQLite adapter (accounts, sessions, players, kv). codeMs / turnMs fix those times (tests); otherwise the admin settings decide.
   constructor({ store, hello = () => ({}), codeMs, turnMs, pace = 1, verifyToken = verifyFirebaseToken, adminKey = '', adminLogin = null }) {
-    Object.assign(this, { db: wrapStore(store), hello, fix: { codeMs, turnMs }, pace, verifyToken, adminKey: String(adminKey || ''), adminLogin, conns: new Set(), rooms: new Map(), people: new Map(), guests: new Map(), tries: new Map() });
+    Object.assign(this, { db: wrapStore(store), hello, fix: { codeMs, turnMs }, pace, verifyToken, adminKey: String(adminKey || ''), adminLogin, solo: new Map(), seq: 0, conns: new Set(), rooms: new Map(), people: new Map(), guests: new Map(), tries: new Map() });
     this.cfg = { ...Object.fromEntries(Object.entries(SETTINGS).map(([k, v]) => [k, v[0]])), ...FLAGS, news: '' };
     this.born = Date.now(); this.moves = []; this.day = { date: today(), games: 0, rounds: 0 }; this.history = []; this.peak = 0;
     this.ready = this.db.getKv('cfg').then(c => { if (c) this.setCfg(c); }).catch(() => {});
@@ -60,8 +75,11 @@ export class Hub {
   publicCfg() { const { voice, maintenance, news, turn } = this.cfg; return { t: 'cfg', voice, maintenance, news, turn: this.turnMs / 1000 }; }
 
   // net: a key shared by devices on the same Wi-Fi or hotspot
-  open(send, net) {
-    const c = { net, who: null, near: false, bucket: 60, at: Date.now(), send: o => { try { send(JSON.stringify(o)); } catch { /* already closed */ } } };
+  // net: who counts as "nearby" (one Wi-Fi / hotspot); ip: the device's own address, for limits
+  open(send, net, ip = net) {
+    const perIp = [...this.conns].filter(x => x.ip === ip).length;
+    if (perIp >= MAX_PER_IP) { try { send(JSON.stringify({ t: 'note', text: 'এই নেটওয়ার্ক থেকে অনেক বেশি সংযোগ, একটু পরে চেষ্টা করো' })); } catch {} return { message() {}, close() {}, refused: true }; }
+    const c = { net, ip, id: ++this.seq, who: null, near: false, bucket: 60, at: Date.now(), send: o => { try { send(JSON.stringify(o)); } catch { /* already closed */ } } };
     this.conns.add(c); c.send({ t: 'hello', ...this.hello() }); this.sample();
     return { message: s => this.on(c, s), close: () => this.gone(c) };
   }
@@ -79,10 +97,12 @@ export class Hub {
     if (Object.hasOwn(Hub.prototype, 'on_' + m.t)) return this['on_' + m.t](c, m, this.rooms.get(c.who.room));
   }
   // More than `max` tries in a minute for one kind of guess from one network (or one person)
-  limited(c, kind, max, who = c.net) {
-    if (this.tries.size > 5000) this.tries.clear();
-    const k = kind + who, now = Date.now(), l = (this.tries.get(k) || []).filter(t => now - t < 60_000); l.push(now); this.tries.set(k, l);
-    return l.length > max;
+  // Without `who`: `max` for one connection and 8x that for one address, so 100 people on one Wi-Fi or mobile network are not blocked together
+  limited(c, kind, max, who) {
+    if (this.tries.size > 20000) this.tries.clear();
+    const hit = (k, n) => { const now = Date.now(), l = (this.tries.get(k) || []).filter(t => now - t < 60_000); l.push(now); this.tries.set(k, l); return l.length > n; };
+    if (who !== undefined) return hit(kind + who, max);
+    return hit(kind + '#' + c.id, max) | hit(kind + '@' + c.ip, max * 40) ? true : false;
   }
 
   // ---- who is who
@@ -157,6 +177,8 @@ export class Hub {
   // a round against bots on the phone: counted, with a small reward, at most a few a minute
   async on_solo(c, m) {
     const s = c.who.stats; if (!s || this.limited(c, 'solo', 6, c.who.uid)) return;
+    // a win against bots is reported by the phone, so it pays at most once every 90 s and 30 times a day
+    if (m.won) { const now = Date.now(), l = (this.solo.get(s.uid) || []).filter(t => now - t < 86_400_000); if (l.length >= 30 || now - (l.at(-1) || 0) < 90_000) m = { won: false }; else { l.push(now); this.solo.set(s.uid, l); } }
     s.solo++; if (m.won) { s.solo_wins++; s.coins += this.cfg.soloWin; s.won += this.cfg.soloWin; } await this.save(s);
   }
   gone(c) {
@@ -236,6 +258,14 @@ export class Hub {
   // ---- voice: the server only passes call set-up messages between people in one room; the sound goes phone to phone
   on_rtc(c, m, r) { if (!r || !this.cfg.voice) return; const to = String(m.to ?? ''); if (!r.players.some(p => p.uid === to) || !m.data) return; this.people.get(to)?.conn?.send({ t: 'rtc', from: c.who.uid, data: m.data }); }
   on_voice(c, m, r) { const p = r?.players.find(x => x.uid === c.who.uid); if (!p || !this.cfg.voice) return; p.mic = !!m.on; this.cast(r, { t: 'voice', uid: p.uid, on: p.mic }); }
+  on_chat(c, m, r) {
+    if (!r || this.limited(c, 'chat', 25)) return;
+    const emoji = typeof m.emoji === 'string' ? [...m.emoji.trim()].slice(0, 4).join('') : '';
+    const text = typeof m.text === 'string' ? [...m.text.replace(/[\p{Cc}\p{Cs}\p{Co}\u202a-\u202e\u2066-\u2069<>]/gu, '').trim()].slice(0, 48).join('') : '';
+    if (!emoji && !text) return;
+    const p = r.seats ? r.seats.findIndex(s => s.uid === c.who.uid) : -1;
+    this.cast(r, { t: 'chat', uid: c.who.uid, name: c.who.name, p, emoji, text });
+  }
 
   // ---- games: the server keeps the real game, checks every move and sends everyone the same log
   cast(r, o) { for (const p of r.players) this.people.get(p.uid)?.conn?.send(o); }
@@ -244,16 +274,21 @@ export class Hub {
     const seats = r.players.map(p => ({ uid: p.uid, name: p.name, char: p.char, bot: false }));
     if (r.bots) while (seats.length < r.size) { const ch = CHARS.find(x => !seats.some(s => s.char === x)); seats.push({ uid: null, name: BOTS[ch], char: ch, bot: true }); }
     if (seats.length < 2) return c.send({ t: 'note', text: 'অন্তত ২ জন লাগবে। বন্ধুকে ডাকো, না হলে বট চালু করো' });
-    r.seats = seats; r.seed = crypto.getRandomValues(new Uint32Array(1))[0] | 0; r.game = new Game({ n: seats.length, rnd: seeded(r.seed), classic: r.rules === 'classic' }); r.log = [];
+    r.seats = seats; r.game = new Game({ n: seats.length, rnd: secureRnd, classic: r.rules === 'classic' }); maskIds(r); r.log = [];
     this.refuse(r, 'খেলা শুরু হয়ে গেছে'); r.wait = seats.length * 7 * 45 + 1100; this.count('games');
     this.tell(r); this.schedule(r); r.players.forEach(p => this.sendStart(r, p)); this.nearby(); this.sample();
   }
-  sendStart(r, p) { this.people.get(p.uid)?.conn?.send({ t: 'start', seed: r.seed, seats: r.seats, me: r.seats.findIndex(s => s.uid === p.uid), log: r.log, left: this.left(r), turnMs: this.turnMs, classic: r.rules === 'classic' }); }
+  sendStart(r, p) { const me = r.seats.findIndex(s => s.uid === p.uid); this.people.get(p.uid)?.conn?.send({ t: 'start', s: viewFor(r, me), fresh: r.log.length === 0, seats: r.seats, me, left: this.left(r), turnMs: this.turnMs, classic: r.rules === 'classic' }); }
+  // one move to everybody at the table, each with the state they are allowed to see
+  castAct(r, p, a, x) {
+    const i = r.log.length - 1, open = a.t === 'play' ? { ...a, id: r.pub[a.id] } : a, left = this.left(r);
+    for (const q of r.players) { const me = r.seats.findIndex(s => s.uid === q.uid); this.people.get(q.uid)?.conn?.send({ t: 'act', i, p, a: open, x, s: viewFor(r, me), left }); }
+  }
   left(r) { return Math.max(0, (r.due || 0) - Date.now()); }
   on_act(c, m, r) {
     const p = r?.game ? r.seats.findIndex(s => s.uid === c.who.uid) : -1; if (p < 0 || !m.a) return;
     const a = { t: String(m.a.t) }; if (a.t === 'deal') return;
-    if (a.t === 'play') { a.id = m.a.id | 0; if (COLOR.includes(m.a.color)) a.color = m.a.color; if (Number.isInteger(m.a.target)) a.target = m.a.target; }
+    if (a.t === 'play') { a.id = r.real[m.a.id | 0]; if (a.id === undefined) return c.send({ t: 'no' }); if (COLOR.includes(m.a.color)) a.color = m.a.color; if (Number.isInteger(m.a.target)) a.target = m.a.target; }
     if (a.t === 'roulette') a.color = m.a.color;
     if (a.t === 'challenge') a.yes = !!m.a.yes;
     if (!this.move(r, p, a)) c.send({ t: 'no' });
@@ -261,11 +296,11 @@ export class Hub {
   on_next(c, m, r) { if (r?.game?.phase !== 'over' || r.host !== c.who.uid) return; if (r.game.over) this.on_start(c, m, r); else this.move(r, -1, { t: 'deal' }); }
   move(r, p, a) {
     const g = r.game, had = g.hands[p]?.length || 0, alive = g.alive, was = g.phase, v = a.t === 'play' ? g.hands[p].find(x => x.id === a.id)?.v : null;
-    if (!applyMove(g, p, a)) return false;
+    const done = applyMove(g, p, a); if (!done) return false; if (a.t === 'deal') maskIds(r);
     // how long the move takes to watch, before the next player's clock starts
     const got = a.t === 'draw' || a.t === 'roulette' ? Math.max(0, g.hands[p].length - had) : a.t === 'challenge' ? (a.yes ? 6 : 4) : 0;
     r.wait = (a.t === 'deal' ? g.n * 7 * 45 + 1100 : a.t === 'play' ? (DRAW[v] || !/^[1-689]$/.test(v) ? 1500 : 800) : 700 + Math.min(got, 14) * 75 + (got > 2 ? 900 : 0)) + (g.alive !== alive ? 1500 : 0);
-    r.log.push({ p, a }); this.schedule(r); this.cast(r, { t: 'act', i: r.log.length - 1, p, a, left: this.left(r) });
+    r.log.push({ p, a }); this.schedule(r); this.castAct(r, p, a, a.t === 'challenge' && typeof done === 'object' ? { res: done } : got ? { k: got } : undefined);
     const now = Date.now(); this.moves.push(now); if (this.moves.length > 4000) this.moves = this.moves.filter(t => now - t < 60_000);
     if (g.phase === 'over' && was !== 'over') this.settle(r).catch(e => console.error('settle', e));
     return true;
@@ -296,7 +331,7 @@ export class Hub {
   }
   auto(r) {
     const g = r.game, p = g.turn; if (g.phase === 'over') return;
-    if (g.canCall(p) && Math.random() < .85) { applyMove(g, p, { t: 'uno' }); r.log.push({ p, a: { t: 'uno' } }); this.cast(r, { t: 'act', i: r.log.length - 1, p, a: { t: 'uno' }, left: this.left(r) }); }
+    if (g.canCall(p) && Math.random() < .85) { applyMove(g, p, { t: 'uno' }); r.log.push({ p, a: { t: 'uno' } }); this.castAct(r, p, { t: 'uno' }); }
     this.move(r, p, think(g, Math.random));
   }
 
@@ -319,7 +354,7 @@ export class Hub {
     const op = String(m.op || ''), w = c.who, deny = text => c.send({ t: 'admin', op: 'denied', text });
     // the admin page's own ID and password: no game account needed. A session lasts 7 days.
     if (op === 'login') {
-      if (this.limited(c, 'alogin', 5)) return deny('অনেকবার চেষ্টা হয়েছে, এক মিনিট পরে দাও');
+      if (this.limited(c, 'alogin', 5, c.ip)) return deny('অনেকবার চেষ্টা হয়েছে, এক মিনিট পরে দাও');
       const L = this.adminLogin; if (!L?.pass) return deny('সার্ভারে অ্যাডমিন আইডি-পাসওয়ার্ড সেট করা নেই');
       if (!(await same(String(m.user ?? '').trim().toLowerCase(), String(L.user).toLowerCase())) | !(await same(String(m.pass ?? ''), String(L.pass)))) return deny('আইডি বা পাসওয়ার্ড মেলেনি');
       const token = hex(24); await this.db.setKv('admin:' + token, Date.now() + 7 * 86_400_000); c.admin = true;
@@ -333,7 +368,7 @@ export class Hub {
     if (op === 'logout') { if (/^[0-9a-f]{48}$/.test(String(m.token))) await this.db.setKv('admin:' + m.token, 0); c.admin = false; return c.send({ t: 'admin', op: 'out' }); }
     if (op === 'claim') {
       if (!w.stats) return deny('আগে নিজের অ্যাকাউন্টে লগ ইন করো');
-      if (this.limited(c, 'claim', 5)) return deny('অনেকবার চেষ্টা হয়েছে, এক মিনিট পরে দাও');
+      if (this.limited(c, 'claim', 5, c.ip)) return deny('অনেকবার চেষ্টা হয়েছে, এক মিনিট পরে দাও');
       if (!this.adminKey) return deny('সার্ভারে অ্যাডমিন কী সেট করা নেই');
       if (String(m.key ?? '').trim() !== this.adminKey) return deny('কী মেলেনি');
       w.stats.role = 'admin'; await this.db.putStats(w.stats); c.send({ t: 'me', uid: w.uid, user: w.user, name: w.name, char: w.char, admin: true });

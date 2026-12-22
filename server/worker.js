@@ -90,7 +90,7 @@ export class RunoHub extends DurableObject {
   async fetch(req) {
     const ip = req.headers.get('cf-connecting-ip') || 'local', net = ip.includes(':') ? ip.split(':').slice(0, 4).join(':') : ip; // devices on one hotspot share one address
     const { 0: client, 1: ws } = new WebSocketPair(); ws.accept();
-    const c = this.hub.open(m => ws.send(m), net);
+    const c = this.hub.open(m => ws.send(m), net, ip); if (c.refused) { ws.close(1013, 'busy'); return new Response(null, { status: 101, webSocket: client }); }
     ws.addEventListener('message', e => { if (typeof e.data === 'string') c.message(e.data); });
     ws.addEventListener('close', () => c.close()); ws.addEventListener('error', () => c.close());
     return new Response(null, { status: 101, webSocket: client });

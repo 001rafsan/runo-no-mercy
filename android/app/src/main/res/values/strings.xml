@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">RUNO</string>
+    <string name="title_activity_main">RUNO</string>
+    <string name="package_name">io.github.rafsan.runo</string>
+    <string name="custom_url_scheme">io.github.rafsan.runo</string>
+</resources>

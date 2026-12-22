@@ -12,7 +12,7 @@ export function createRooms({ note, sound, size, rules = () => 'mercy' }) {
   const dlg = $('d-room'), body = $('room-body'); let view = null, room = null, near = [], asked = null, expires = 0, life = 60_000, seen = new Set(), codeShown = '';
   const offline = () => { if (net.up) return false; note('রুম সার্ভার পাওয়া যাচ্ছে না। ইন্টারনেট বা ওয়াইফাই দেখে আবার চেষ্টা করো।'); return true; };
   // Address friends can open. A phone cannot reach "localhost", so use this computer's Wi-Fi address.
-  const address = () => /^(localhost|127\.|\[::1\])/.test(location.hostname) ? net.lan[0] : location.origin;
+  const address = () => import.meta.env.VITE_SITE || (/^(localhost|127\.|\[::1\])/.test(location.hostname) ? net.lan[0] : location.origin + import.meta.env.BASE_URL.replace(/\/$/, ''));
 
   function open(v) { view = v; sound.tick(); if (!dlg.open) dlg.showModal(); send({ t: 'near', on: v === 'join' }); draw(); }
   function close() { if (dlg.open) dlg.close(); }

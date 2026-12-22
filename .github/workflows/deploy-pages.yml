@@ -34,7 +34,7 @@ jobs:
       - name: Build for GitHub Pages
         env:
           VITE_BASE: /runo-no-mercy/
-          VITE_SERVER: https://runo-no-mercy.uno-no-mercy-3d.workers.dev
+          VITE_SERVER: https://runo.uno-no-mercy-3d.workers.dev
         run: |
           npm run build
           cp dist/index.html dist/404.html

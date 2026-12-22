@@ -52,6 +52,9 @@ let online = null; // { queue, wake, left } while playing over the network
 const at = p => (p - me + G.n) % G.n; // engine seat -> screen seat; you are always 0
 const seatEl = p => $('seats').children[at(p)], name = p => p === me ? (online ? table[p].name : cfg.name) : table[p].name;
 const sleep = ms => new Promise(r => setTimeout(r, ms / (online ? online.queue.length > 1 ? 2.5 : 1 : cfg.speed * (G?.dead[me] ? 2.5 : 1))));
+// online: the server sends only what this seat may see (own hand, pile, counts); hidden cards are shown by their back
+const hiddenCard = i => ({ id: -1 - i, c: 'x', v: 'x' });
+const adopt = s => Game.fromSnapshot({ ...s, deck: Array.from({ length: s.deck }, (_, i) => hiddenCard(i)), aside: Array.from({ length: s.aside }, (_, i) => hiddenCard(2000 + i)) });
 const view = () => { const hands = []; G.hands.forEach((h, p) => { hands[at(p)] = h; }); return { hands, pile: G.pile, deck: G.deck, top: G.top, color: G.color }; };
 const botName = c => cfg.bots[c] || CAST[c].name;
 const localTable = n => [{ name: cfg.name, char: cfg.char }, ...CHARS.filter(c => c !== cfg.char).slice(0, n - 1).map(c => ({ name: botName(c), char: c, bot: true }))];
@@ -200,10 +203,11 @@ async function bot(p, live) {
   const a = think(G); if (G.canCall(p) && Math.random() < .85) G.call(p); return a;
 }
 // Show one move: a local choice or an entry of the online log
-async function perform(p, a, live) {
+async function perform(p, a, live, e) { // e: the server's entry (online): the state after the move, and what it revealed
   const was = G.dead.slice();
   if (a.t === 'play') {
-    const c = G.hands[p].find(x => x.id === a.id), v = c.v, before = G.hands.map(h => h.length); if (!G.play(a.id, a)) return;
+    const c = e?.s.pile.find(x => x.id === a.id) || G.hands[p].find(x => x.id === a.id); if (!c) return;
+    const v = c.v, before = G.hands.map(h => h.length); if (e) G = adopt(e.s); else if (!G.play(a.id, a)) return;
     if (p !== me) { S.chars.act(at(p), 'toss'); say(p, `${c.c === 'w' ? '' : CNAME[c.c] + ' '}${CARD[v] || bn(v)}`); await sleep(170); if (!live()) return; }
     sel = -1; sfx.play(); S.spin(); if (p === me) S.chars.act(0, 'toss');
     await redraw({ stagger: v === 'all' ? .06 : .015 }); if (!live()) return;
@@ -216,7 +220,7 @@ async function perform(p, a, live) {
     }
     await sleep(isNum(c) && (G.classic || (v !== '7' && v !== '0')) ? 150 : 750);
   } else if (a.t === 'challenge') {
-    const res = G.challenge(!!a.yes); if (!res) return;
+    const res = e ? e.x?.res : G.challenge(!!a.yes); if (e) G = adopt(e.s); if (!res) { if (e) await redraw(); return; }
     if (!res.challenged) {
       toast(`${name(p)} চ্যালেঞ্জ নেয়নি: ${bn(res.got)}টি কার্ড`, 2600);
       for (let i = 0; i < Math.min(res.got, 12); i++) setTimeout(sfx.card, i * 70);
@@ -234,7 +238,7 @@ async function perform(p, a, live) {
     }
     sel = -1; await redraw(); await sleep(1100);
   } else {
-    const color = a.color, fine = a.t === 'roulette' || G.pending > 0, k = a.t === 'roulette' ? G.roulette(color) : G.draw();
+    const color = a.color, fine = a.t === 'roulette' || G.pending > 0, k = e ? e.x?.k || 0 : a.t === 'roulette' ? G.roulette(color) : G.draw(); if (e) G = adopt(e.s);
     if (a.t === 'roulette') toast(`${name(p)} বেছেছে ${CNAME[color]}: ${bn(k)}টি কার্ড`); else if (k) toast(`${name(p)}: ${bn(k)}টি কার্ড`);
     for (let i = 0; i < Math.min(k, 12); i++) setTimeout(sfx.card, i * 70);
     if (k && (fine || k > 2)) react(p, k); else if (k > 1) S.chars.act(at(p), 'hit');
@@ -249,7 +253,7 @@ async function unoWindow(live) { // time to shout RUNO, or to catch whoever forg
   if (live() && G.vuln === p && (p === me ? Math.random() < .75 : Math.random() < .3)) await caught();
   if (live()) hud();
 }
-async function caught() { const p = G.catchOut(); if (p === null) return; burst('CAUGHT! +2', '#ff5a4a'); sfx.hit(2); toast(`${name(p)} RUNO বলতে ভুলে গেছে!`); react(p, 2); await redraw(); await sleep(400); }
+async function caught(next) { const p = next ? G.vuln : G.catchOut(); if (next) G = adopt(next); if (p === null) return; burst('CAUGHT! +2', '#ff5a4a'); sfx.hit(2); toast(`${name(p)} RUNO বলতে ভুলে গেছে!`); react(p, 2); await redraw(); await sleep(400); }
 
 // ---- a round over the network: the server's log decides, this device only shows it
 async function onlineRound(fresh) {
@@ -262,11 +266,11 @@ async function onlineRound(fresh) {
       const act = await human(live); if (!live()) return; if (!act) continue;
       busy = true; hud(); if (!net.send({ t: 'act', a: act })) toast('সংযোগ নেই, আবার যুক্ত হচ্ছে…', 4000); if (!online.queue.length) await next(); continue;
     }
-    const { p, a } = online.queue.shift(); if (a.t === 'again') continue;
-    if (a.t === 'deal') { if ($('d-end').open) $('d-end').close(); shownColor = undefined; G.deal(); await deal(live); }
-    else if (a.t === 'uno') { if (G.call(p)) { sfx.uno(); burst('RUNO!', '#ffe51a'); if (p !== me) say(p, 'RUNO!', 'joy'); hud(); } }
-    else if (a.t === 'catch') await caught();
-    else await perform(p, a, live);
+    const e = online.queue.shift(), { p, a } = e; if (a.t === 'again') continue;
+    if (a.t === 'deal') { if ($('d-end').open) $('d-end').close(); shownColor = undefined; G = adopt(e.s); await deal(live); }
+    else if (a.t === 'uno') { G = adopt(e.s); sfx.uno(); burst('RUNO!', '#ffe51a'); if (p !== me) say(p, 'RUNO!', 'joy'); hud(); }
+    else if (a.t === 'catch') await caught(e.s);
+    else await perform(p, a, live, e);
   }
 }
 function feed(e) { // a new entry arrived
@@ -280,10 +284,10 @@ net.on('start', async m => {
   await started; if (login.open) { login.close(); while (login.open || menu.busy) await new Promise(r => setTimeout(r, 100)); }
   while (menu.open && menu.busy) await new Promise(r => setTimeout(r, 60));
   if (online !== mine) return; document.querySelectorAll('dialog[open]').forEach(d => d.close());
-  const begin = () => { clearSavedGame(); G = new Game({ n: m.seats.length, rnd: seeded(m.seed), classic: !!m.classic }); m.log.forEach(e => applyMove(G, e.p, e.a)); shownColor = undefined; S.setDeckStyle(m.classic ? 'classic' : 'mercy'); S.clear(); sit(m.seats, m.me); onlineRound(!m.log.length); };
+  const begin = () => { clearSavedGame(); G = adopt(m.s); shownColor = undefined; S.setDeckStyle(m.classic ? 'classic' : 'mercy'); S.clear(); sit(m.seats, m.me); onlineRound(m.fresh); };
   if (menu.open) { arrive = begin; if (!await menu.play(m.seats.length)) begin(); } else begin();
 });
-net.on('act', m => { if (!online) return; online.due = clockFrom(m.left); feed({ p: m.p, a: m.a }); });
+net.on('act', m => { if (!online || !m.s) return; online.due = clockFrom(m.left); feed({ p: m.p, a: m.a, s: m.s, x: m.x }); });
 net.on('no', () => feed({ p: me, a: { t: 'again' } }));
 net.on('seat', m => { if (online && table[m.p]) { note(`${table[m.p].name} চলে গেছে, তার জায়গায় বট খেলছে`); table[m.p].bot = true; } });
 net.on('room', m => { if (online) table.forEach((q, p) => { const x = m.players.find(y => y.uid && y.uid === q.uid); seatEl(p).classList.toggle('away', !!x && !x.on); }); });
@@ -342,13 +346,41 @@ addEventListener('pointerup', e => {
 addEventListener('pointercancel', () => { down = null; });
 addEventListener('pointerdown', sfx.unlock); addEventListener('keydown', sfx.unlock);
 addEventListener('keydown', e => {
-  if (!playing() || document.querySelector('dialog[open]') || e.target.closest?.('button,.target') && (e.key === 'Enter' || e.key === ' ')) return;
+  if (!playing() || document.querySelector('dialog[open]') || e.target.closest?.('input,textarea') || e.target.closest?.('button,.target') && (e.key === 'Enter' || e.key === ' ')) return;
   const n = G.hands[me].length, k = e.key.toLowerCase();
   if (k === 'arrowright' || k === 'arrowleft') { if (!busy && n) { choose((Math.max(sel, 0) + (k === 'arrowright' ? 1 : n - 1)) % n); sfx.tick(); } }
   else if (k === 'enter' || k === ' ') { e.preventDefault(); playSelected(); }
   else if (k === 'd') drawCard(); else if (k === 'u') sayUno(); else if (k === 'c') shoutCatch(); else if (k === 'escape') goBack();
 });
 $('deck').onclick = drawCard; $('take').onclick = drawCard; $('uno').onclick = sayUno; $('catch').onclick = shoutCatch;
+
+// ---- in-game emoji & text chat
+const EMOJIS = ['😂', '🔥', '😈', '😱', '😭', '👏', '💀', '❤️', '😤', '🎉'];
+const emoTray = $('emo-tray'), emoBtn = $('chat-emo'), chatIn = $('chat-in');
+function showChat(p, { emoji, text }) {
+  if (!G || p < 0 || p >= G.n) return;
+  say(p, emoji || text, emoji ? 'emo' : '');
+  sfx.tick();
+  if (emoji) S.chars.act(at(p), ['😭', '💀', '😱'].includes(emoji) ? 'cry' : 'joy', 1.4);
+  else S.chars.act(at(p), 'toss');
+}
+function sendChat(payload) {
+  if (online) net.send({ t: 'chat', ...payload });
+  else showChat(me, payload);
+}
+emoTray.replaceChildren(...EMOJIS.map(em => Object.assign(document.createElement('button'), {
+  type: 'button', textContent: em, onclick: () => { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); sendChat({ emoji: em }); },
+})));
+emoBtn.onclick = e => { e.stopPropagation(); emoTray.hidden = !emoTray.hidden; emoBtn.setAttribute('aria-expanded', String(!emoTray.hidden)); };
+document.addEventListener('pointerdown', e => { if (!emoTray.hidden && !e.target.closest?.('#chat-bar')) { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); } });
+$('chat-form').onsubmit = e => {
+  e.preventDefault(); const text = chatIn.value.trim(); if (!text) return;
+  chatIn.value = ''; chatIn.blur(); sendChat({ text });
+};
+net.on('chat', m => {
+  const p = m.p >= 0 ? m.p : table.findIndex(x => x.uid && x.uid === m.uid);
+  if (p >= 0) showChat(p, m);
+});
 
 // ---- settings, photo, webcam
 let stream = null;
@@ -430,6 +462,7 @@ function sheet() {
     item('<circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/>', 'সেটিংস ও থিম', settings),
     item('<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5z"/>', cfg.sound ? 'শব্দ বন্ধ করো' : 'শব্দ চালু করো', () => $('m-sound').click()),
     item('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', 'ফুল স্ক্রিন', () => $('m-full').click()),
+    ...(installAsk && !standalone() ? [item('<path d="M12 4v11M7 10l5 5 5-5M5 20h14"/>', 'অ্যাপ ইনস্টল করো', () => $('s-install').click())] : []),
     ...(me?.admin ? [item('<path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z"/>', 'অ্যাডমিন প্যানেল', () => { location.href = import.meta.env.BASE_URL + 'admin/'; }, 'admin')] : []));
   d.classList.remove('closing'); d.showModal();
 }
@@ -506,5 +539,14 @@ async function enterPlay() {
 ({ '/play': enterPlay, '/login': openLogin, '/profile': profile, '/rules': () => $('d-rules').showModal(), '/settings': settings, '/join': () => online_(() => rooms.join()), '/room': () => online_(() => rooms.create()) })[opening]?.();
 async function online_(f) { for (let i = 0; i < 40 && !net.net.up; i++) await new Promise(r => setTimeout(r, 100)); f(); }
 { const code = new URLSearchParams(location.search).get('room'); if (code) { history.replaceState(null, '', location.pathname); if (!rooms.room) { for (let i = 0; i < 30 && !net.net.up; i++) await new Promise(r => setTimeout(r, 100)); rooms.join(code); } } else if (rooms.room && !online) rooms.lobby(); }
+// ---- the app: install button, and the offline worker (only in the built site; the dev server reloads by itself)
+let installAsk = null; const native = !!window.Capacitor?.isNativePlatform?.(), standalone = () => native || matchMedia('(display-mode: fullscreen), (display-mode: standalone)').matches || navigator.standalone;
+const ios = /iphone|ipad|ipod/i.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function installRow() { $('s-install-row').hidden = standalone() || (!installAsk && !ios); if (ios && !installAsk) { $('s-install').hidden = true; $('s-install-hint').textContent = 'Safari-তে শেয়ার বোতাম চাপো, তারপর "Add to Home Screen"'; } }
+addEventListener('beforeinstallprompt', e => { e.preventDefault(); installAsk = e; installRow(); });
+addEventListener('appinstalled', () => { installAsk = null; installRow(); note('RUNO অ্যাপ ইনস্টল হয়েছে'); });
+$('s-install').onclick = async () => { if (!installAsk) return; installAsk.prompt(); await installAsk.userChoice.catch(() => {}); installAsk = null; installRow(); };
+installRow();
+if (import.meta.env.PROD && !native && 'serviceWorker' in navigator) navigator.serviceWorker.register(import.meta.env.BASE_URL + 'sw.js', { scope: import.meta.env.BASE_URL }).then(() => navigator.serviceWorker.ready).then(r => r.active?.postMessage({ cache: performance.getEntriesByType('resource').map(e => e.name) })).catch(() => {});
 // a touch shows the rising wave on buttons, the same as a mouse hover
 addEventListener('pointerdown', e => { if (e.pointerType === 'mouse') return; const b = e.target.closest?.('button'); if (!b) return; b.classList.add('tap'); setTimeout(() => b.classList.remove('tap'), 650); }, { passive: true });

@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#0a0506">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="strict-origin-when-cross-origin">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; worker-src 'self' blob:; media-src 'self' blob:; connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self';">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https:; font-src 'self' data:; worker-src 'self' blob:; media-src 'self' blob: mediastream:; connect-src 'self' ws: wss: https://*.googleapis.com https://*.firebaseio.com https://*.firebaseapp.com https://firestore.googleapis.com https://identitytoolkit.googleapis.com https://securetoken.googleapis.com; object-src 'none'; base-uri 'self'; form-action 'self';">
 <title>RUNO No Mercy</title>
 <link rel="icon" type="image/png" href="%BASE_URL%icon-64.png">
 <link rel="apple-touch-icon" href="%BASE_URL%icon-192.png">
@@ -31,6 +31,11 @@
 </div>
 
 <div id="color" role="status" hidden><i></i><span><small>এখন চলছে</small><b></b></span></div>
+<div id="chat-bar" aria-label="ইমোজি ও মেসেজ">
+  <div id="emo-tray" hidden></div>
+  <button type="button" id="chat-emo" aria-label="ইমোজি পাঠাও" aria-expanded="false">😊</button>
+  <form id="chat-form"><input id="chat-in" type="text" maxlength="48" placeholder="মেসেজ লেখো…" autocomplete="off"><button type="submit" id="chat-send" aria-label="পাঠাও"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></form>
+</div>
 
 <div id="flash" aria-hidden="true"></div>
 <main id="intro" aria-label="RUNO মেনু">
@@ -149,6 +154,7 @@
       <div id="people"></div>
     </section>
   </div>
+  <div class="install" id="s-install-row" hidden><span><b>RUNO অ্যাপ</b><small id="s-install-hint">ফোন বা কম্পিউটারে অ্যাপের মতো বসিয়ে নাও, অফলাইনেও বটের সঙ্গে খেলা যাবে</small></span><button id="s-install" type="button">অ্যাপ ইনস্টল করো</button></div>
   <div class="acts in-game"><button id="s-new" class="in-game local" type="button">নতুন খেলা</button><button id="s-rules" class="in-game" type="button">নিয়ম</button><button id="s-menu" class="in-game" type="button">মেনুতে ফিরি</button></div>
 </dialog>
 <dialog id="d-voice">

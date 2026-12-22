@@ -33,6 +33,21 @@ dialog .dback, #lg-back.dback { flex: none; width: 44px; min-height: 44px; paddi
 .th-arena { background: radial-gradient(circle at 50% 60%, #fff5 0 8%, #0000 30%), conic-gradient(from 20deg at 50% 60%, #e8172e 0 25%, #1f6dff 0 50%, #18b84f 0 75%, #ffc400 0); }
 #people { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 12px; } #people .person { margin: 0; grid-template-columns: 40px 1fr; gap: 8px; } #people .person:first-child { grid-column: 1 / -1; grid-template-columns: 40px 1fr auto auto; }
 #people .person img { width: 40px; height: 40px; border-radius: 12px; } #people .person input, #people .person button { height: 40px; min-height: 40px; }
+.menu-on #chat-bar, .login-on #chat-bar, body:has(#account.on) #chat-bar { opacity: 0; pointer-events: none; }
+#chat-bar { position: fixed; left: max(16px, env(safe-area-inset-left)); bottom: max(18px, env(safe-area-inset-bottom)); z-index: 8; display: flex; align-items: center; gap: 8px; transition: opacity .3s; }
+#chat-emo { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 21px; background: rgba(24, 10, 14, .82); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .18), 0 8px 24px -10px #000; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); transition: transform .2s var(--out), background .2s; cursor: pointer; }
+#chat-emo:hover { transform: scale(1.08); background: rgba(45, 18, 24, .92); }
+#chat-form { display: flex; align-items: center; gap: 4px; height: 44px; padding: 4px 5px 4px 14px; border-radius: 999px; background: rgba(24, 10, 14, .82); box-shadow: inset 0 0 0 1.5px rgba(255, 255, 255, .16), 0 8px 24px -10px #000; -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); }
+#chat-in { width: clamp(120px, 16vw, 195px); border: 0; outline: 0; background: none; color: #fff; font: 400 14.5px var(--ui); cursor: text; -webkit-user-select: text; user-select: text; }
+#chat-in::placeholder { color: rgba(255, 255, 255, .52); }
+#chat-send { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; background: #fff; color: #12080a; flex: none; cursor: pointer; transition: transform .2s var(--out); }
+#chat-send:hover { transform: scale(1.07); }
+#chat-send svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2.3; stroke-linecap: round; stroke-linejoin: round; }
+#emo-tray { position: absolute; left: 0; bottom: 54px; display: grid; grid-template-columns: repeat(5, 42px); gap: 6px; padding: 8px; border-radius: 22px; background: rgba(20, 12, 16, .9); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .16), 0 18px 44px -12px #000; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); animation: pop-in .28s var(--out); }
+#emo-tray button { width: 42px; height: 42px; border-radius: 14px; font-size: 22px; display: grid; place-items: center; background: rgba(255, 255, 255, .06); transition: transform .18s var(--out), background .18s; cursor: pointer; }
+#emo-tray button:hover { transform: scale(1.18); background: rgba(255, 255, 255, .16); }
+.say.emo { font-size: 56px; padding: 6px 18px; line-height: 1.1; background: #fff; }
+@media (max-width: 640px) { #chat-bar { left: 10px; bottom: auto; top: calc(max(10px, env(safe-area-inset-top)) + 64px); } #chat-in { width: 120px; font-size: 13.5px; } #emo-tray { bottom: auto; top: 52px; } }
 #d-set .acts { margin-top: 14px; }
 #d-challenge { width: min(500px, calc(100vw - 24px)); text-align: center; }
 #d-challenge p { margin: 0 0 18px; color: var(--mute); font-size: 16px; line-height: 1.5; }
@@ -171,3 +186,7 @@ body:not(.intro-ready) #rules-switch { opacity: 0; } .intro-ready #rules-switch 
 #intro:not(.live) #preloader-count { opacity: 0; } #intro.live #preloader-count { transition: opacity .35s; } /* the count shows only once it can move */
 /* draws one of each costly effect while the screen is still dark, so the browser has its GPU programs ready before the count starts */
 #gpu-warm { position: fixed; left: 0; top: 0; z-index: 30; width: 10px; height: 10px; overflow: hidden; opacity: .02; pointer-events: none; border-radius: 50%; filter: blur(2px); -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); background: radial-gradient(#fff, #f004), linear-gradient(#fff, #000); box-shadow: 0 0 8px #fff, inset 0 0 0 1px #fff; font: 300 9px var(--head); } .intro-ready #gpu-warm { display: none; }
+/* settings: install the app */
+.install { display: flex; align-items: center; justify-content: space-between; gap: 14px; margin: 14px 0 4px; padding: 14px 16px; border-radius: 18px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); }
+.install[hidden] { display: none; } .install span { display: grid; gap: 3px; } .install small { color: var(--mute); font-size: 13px; }
+.install button { flex: none; height: 44px; padding: 0 18px; border-radius: 99px; background: #fff !important; color: #0a0a0a !important; font-weight: 600; white-space: nowrap; }

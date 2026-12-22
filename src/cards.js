@@ -223,6 +223,7 @@ export const setAniso = n => { aniso = n; };
 export function toTexture(k, flipY = true) { const t = new THREE.CanvasTexture(k); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso; t.flipY = flipY; return t; }
 const cache = new Map();
 export function cardMaterial(c, v, chosen = '', style = 'mercy') {
+  if (c === 'x') return cardMaterial('w', 'back', '', style); // a card this player may not see
   const s = style === 'classic' ? 'classic' : 'mercy', key = s + ':' + c + v + chosen;
   // flipY = false prevents WebGL2 UNPACK_FLIP_Y state races on mobile GPUs; card mesh UVs are oriented to match
   if (!cache.has(key)) cache.set(key, new THREE.MeshBasicMaterial({ map: toTexture(v === 'back' ? drawBack(s) : drawFace(c, v, chosen, s), false) }));

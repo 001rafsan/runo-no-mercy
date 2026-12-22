@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Hub } from './hub.js';
 import { openDb } from './db.js';
-import { Game, seeded, applyMove, think } from '../src/engine.js';
+import { Game, think } from '../src/engine.js';
 
 const store = openDb(':memory:');
 const hub = new Hub({
@@ -50,20 +50,25 @@ await x.say({ t: 'join', code }); A(x.last('asked')); await a.say({ t: 'answer',
 await nap(350); await x.say({ t: 'join', code }); A.match(x.last('denied').text, /মেয়াদ/); await a.say({ t: 'code' }); A.notEqual(a.last('room').code, code);
 
 await b.say({ t: 'start' }); A.equal(b.last('start'), undefined); await a.say({ t: 'start' }); A.equal(a.last('start').seats.length, 5);
-// every device replays the log and must reach the same game
-const mirror = c => { const s = c.last('start'), g = new Game({ n: s.seats.length, rnd: seeded(s.seed) }); let i = 0; return { g, s, sync() { const l = c.all.slice(c.all.lastIndexOf(s)).filter(m => m.t === 'act'); for (; i < l.length; i++) A(applyMove(g, l[i].p, l[i].a), JSON.stringify(l[i])); } }; };
-const A1 = mirror(a), B1 = mirror(b), end = Date.now() + 25000; let cheats = 0, rounds = 0;
-while (Date.now() < end && rounds < 2 && !A1.g.over) {
-  for (const [c, m] of [[a, A1], [b, B1]]) {
-    m.sync(); if (m.g.phase === 'over') { if (c === a && !m.g.over) { rounds++; await a.say({ t: 'next' }); } continue; }
-    if (m.g.turn === m.s.me) { if (Math.random() < .1) { await c.say({ t: 'act', a: { t: 'play', id: 9999 } }); cheats++; } await c.say({ t: 'act', a: think(m.g, Math.random) }); }
+// every device gets only what its seat may see: its own hand, the pile and counts; no seed, no deck, no other hand
+const view = c => Game.fromSnapshot({ ...(c.all.filter(m => (m.t === 'act' && m.s) || m.t === 'start').at(-1).s), deck: [], aside: [] });
+const sA = a.last('start'), sB = b.last('start'); A.equal(sA.seed, undefined); A.equal(sA.log, undefined); A.equal(typeof sA.s.deck, 'number');
+const hiddenOk = (c, me) => { const g = view(c); g.hands.forEach((h, q) => { if (q !== me && g.phase !== 'over') A(h.every(x => x.c === 'x' && x.v === 'x'), 'another hand leaked'); }); return g; };
+const realHand = (me) => { const r = hub.rooms.get(a.last('room').id); return r.game.hands[me].map(c => `${r.pub[c.id]}${c.c}${c.v}`).sort().join(); };
+A.equal(view(a).hands[sA.me].map(c => `${c.id}${c.c}${c.v}`).sort().join(), realHand(sA.me)); A.notDeepEqual(view(a).hands[sB.me], view(b).hands[sB.me]);
+const end = Date.now() + 25000; let cheats = 0, rounds = 0, acts = 0;
+while (Date.now() < end && rounds < 2 && !view(a).over) {
+  for (const [c, me] of [[a, sA.me], [b, sB.me]]) {
+    const g = hiddenOk(c, me); if (g.phase === 'over') { if (c === a && !g.over) { rounds++; await a.say({ t: 'next' }); } continue; }
+    if (g.turn === me) { if (Math.random() < .1) { await c.say({ t: 'act', a: { t: 'play', id: 9999 } }); cheats++; } await c.say({ t: 'act', a: think(g, Math.random) }); acts++; }
   }
   await nap(1);
 }
-A1.sync(); B1.sync(); A(rounds > 0 || A1.g.over, "no round finished"); A.deepEqual(A1.g.scores, B1.g.scores); A.deepEqual(A1.g.hands, B1.g.hands);
+A(rounds > 0 || view(a).over, "no round finished"); A.deepEqual(view(a).scores, view(b).scores); A(acts > 3, 'players moved');
+const r0 = hub.rooms.get(a.last('room').id); if (r0.game.phase !== 'over') A.equal(view(a).hands[sA.me].map(c => `${c.id}${c.c}${c.v}`).sort().join(), realHand(sA.me));
 // coming back after losing the connection; slow players are played for
 const token = b.last('me').token, room = () => hub.rooms.get(a.last('room').id); b.close();
-const b2 = client('home'); await b2.say({ t: 'resume', token }); A(b2.last('start').log.length > 5);
+const b2 = client('home'); await b2.say({ t: 'resume', token }); A(b2.last('start').s && !b2.last('start').fresh);
 if (room().game.phase === 'over') await a.say({ t: 'next' }); const n = room().log.length; await nap(950); A(room().log.length > n || room().game.phase === 'over');
 await a.say({ t: 'leave' }); A.equal(b2.last('room').host, b2.last('me').uid); await b2.say({ t: 'leave' }); A.equal(hub.rooms.size, 0);
 

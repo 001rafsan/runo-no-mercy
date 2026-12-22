@@ -237,7 +237,7 @@ export function createScene(el) {
       seen.add(c.id); let o = cards.get(c.id);
       if (!o) { o = makeCard(c); const d = deckPose(); o.g.position.copy(d.p); o.g.quaternion.copy(d.q); o.g.scale.setScalar(d.s); }
       const from = o.where, moved = from !== where; o.where = where; o.s.visible = where !== 'h0'; if (where !== 'h0') o.h.visible = false;
-      if (where !== 'pile') o.f.material = cardMaterial(c.c, c.v, '', deckStyle);
+      if (where !== 'pile' || o.key !== c.c + c.v) { o.f.material = cardMaterial(c.c, c.v, '', deckStyle); o.key = c.c + c.v; } // a hidden card shows its face once played
       o.b.material = backMat;
       jobs.push(move(o, t, moved ? { dur: .46, delay: late ? k++ * stagger : 0, arc: from === 'deck' ? 1.3 : .8 } : { dur: .2 }));
     };

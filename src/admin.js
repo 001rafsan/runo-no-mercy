@@ -6,6 +6,8 @@ import '@fontsource/rajdhani/latin-700.css';
 import './admin.css';
 import * as net from './net.js';
 import { faceUrl } from './characters.js';
+import { installGuard } from './guard.js';
+installGuard();
 
 const $ = id => document.getElementById(id), bn = x => String(x).replace(/\d/g, d => '০১২৩৪৫৬৭৮৯'[d]);
 const num = x => bn(Math.round(+x || 0).toLocaleString('en-US'));

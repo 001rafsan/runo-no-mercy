@@ -22,7 +22,9 @@ import * as sfx from './sound.js';
 import { createVoice } from './voice.js';
 import { createVoiceUI } from './voiceui.js';
 import { createAccount } from './account.js';
+import { installGuard } from './guard.js';
 import './extra.css';
+installGuard();
 
 document.body.classList.add('booted', 'menu-on'); // logo and 0% are on screen while the table is painted
 

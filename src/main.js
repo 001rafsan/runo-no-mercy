@@ -88,7 +88,9 @@ function layout() { // after a resize or a change of table
   [...$('seats').children].forEach((el, i) => {
     const s = S.slots[i]; el.hidden = !s || !G || i >= G.n; if (!s) return; const w = Math.min(s.w, s.h * 1.05), x = s.x - w / 2, y = s.y - s.h, put = (q, X, Y) => { const e = el.querySelector(q); e.style.left = X - x + 'px'; e.style.top = Y - y + 'px'; };
     el.style.cssText = `left:${x}px;top:${y}px;width:${w}px;height:${s.h}px`; put('.plate', ...s.plate); put('.count', ...s.count);
-    const b = el.querySelector('.say'); b.style.top = Math.max(6 - y, s.h * .1) + 'px'; b.style.left = s.x < L.W * .62 ? w * .72 + 'px' : 'auto'; b.style.right = s.x < L.W * .62 ? 'auto' : w * .8 + 'px';
+    const b = el.querySelector('.say');
+    if (i === 0) { b.style.top = '-14px'; b.style.left = w * .24 + 'px'; b.style.right = 'auto'; }
+    else { b.style.top = Math.max(6 - y, s.h * .1) + 'px'; b.style.left = s.x < L.W * .62 ? w * .72 + 'px' : 'auto'; b.style.right = s.x < L.W * .62 ? 'auto' : w * .8 + 'px'; }
   });
 }
 function sit(players, mine) { // put these players at the table
@@ -371,8 +373,20 @@ $('deck').onclick = drawCard; $('take').onclick = drawCard; $('uno').onclick = s
 
 // ---- in-game emoji & text chat (Apple-style emojis)
 const EMOJIS = ['😂', '😀', '😍', '🥶', '🥴', '🥺', '💩', '😈', '🤡', '💀', '👺', '😡', '😱', '😭', '👻'];
-const emoTray = $('emo-tray'), emoBtn = $('chat-emo'), chatIn = $('chat-in');
+const chatBar = $('chat-bar'), chatToggle = $('chat-toggle'), emoTray = $('emo-tray'), emoBtn = $('chat-emo'), chatIn = $('chat-in');
 emoBtn.replaceChildren(emoImg('😀'));
+let chatHideT = null;
+function setChatOpen(open) {
+  clearTimeout(chatHideT);
+  chatBar.classList.toggle('up', !open);
+  chatToggle.setAttribute('aria-expanded', String(open));
+  if (!open) { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); }
+}
+function autoCloseChat() {
+  clearTimeout(chatHideT);
+  chatHideT = setTimeout(() => { if (document.activeElement !== chatIn && emoTray.hidden) setChatOpen(false); }, 650);
+}
+chatToggle.onclick = e => { e.stopPropagation(); setChatOpen(chatBar.classList.contains('up')); };
 function showChat(p, { emoji, text }) {
   if (!G || p < 0 || p >= G.n) return;
   say(p, emoji || text, emoji ? 'emo' : '');
@@ -383,6 +397,7 @@ function showChat(p, { emoji, text }) {
 function sendChat(payload) {
   if (online) net.send({ t: 'chat', ...payload });
   else showChat(me, payload);
+  autoCloseChat();
 }
 emoTray.replaceChildren(...EMOJIS.map(em => {
   const b = Object.assign(document.createElement('button'), {
@@ -392,7 +407,7 @@ emoTray.replaceChildren(...EMOJIS.map(em => {
   b.append(emoImg(em));
   return b;
 }));
-emoBtn.onclick = e => { e.stopPropagation(); emoTray.hidden = !emoTray.hidden; emoBtn.setAttribute('aria-expanded', String(!emoTray.hidden)); };
+emoBtn.onclick = e => { e.stopPropagation(); clearTimeout(chatHideT); setChatOpen(true); emoTray.hidden = !emoTray.hidden; emoBtn.setAttribute('aria-expanded', String(!emoTray.hidden)); };
 document.addEventListener('pointerdown', e => { if (!emoTray.hidden && !e.target.closest?.('#chat-bar')) { emoTray.hidden = true; emoBtn.setAttribute('aria-expanded', 'false'); } });
 $('chat-form').onsubmit = e => {
   e.preventDefault(); const text = chatIn.value.trim(); if (!text) return;

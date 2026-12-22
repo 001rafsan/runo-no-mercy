@@ -32,9 +32,12 @@
 
 <div id="color" role="status" hidden><i></i><span><small>এখন চলছে</small><b></b></span></div>
 <div id="chat-bar" aria-label="ইমোজি ও মেসেজ">
-  <div id="emo-tray" hidden></div>
-  <button type="button" id="chat-emo" aria-label="ইমোজি পাঠাও" aria-expanded="false">😊</button>
-  <form id="chat-form"><input id="chat-in" type="text" maxlength="48" placeholder="মেসেজ লেখো…" autocomplete="off"><button type="submit" id="chat-send" aria-label="পাঠাও"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></form>
+  <button type="button" id="chat-toggle" aria-label="মেসেজ বক্স খোলো বা বন্ধ করো" aria-expanded="true"><svg viewBox="0 0 24 24"><path d="M6 15l6-6 6 6"/></svg></button>
+  <div id="chat-row">
+    <div id="emo-tray" hidden></div>
+    <button type="button" id="chat-emo" aria-label="ইমোজি পাঠাও" aria-expanded="false">😊</button>
+    <form id="chat-form"><input id="chat-in" type="text" maxlength="48" placeholder="মেসেজ লেখো…" autocomplete="off"><button type="submit" id="chat-send" aria-label="পাঠাও"><svg viewBox="0 0 24 24"><path d="M4 12h15M13 6l6 6-6 6"/></svg></button></form>
+  </div>
 </div>
 
 <div id="flash" aria-hidden="true"></div>

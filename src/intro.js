@@ -1,6 +1,7 @@
 // Preloader, landing menu and the portal into the game.
 // The portal is a hole punched in this canvas: the live game table shows through it, screen-locked.
 import { cardMaterial, rng } from './cards.js';
+import { createVibe } from './vibe.js';
 import { L } from './scene.js';
 
 const $ = id => document.getElementById(id), PI = Math.PI;
@@ -73,8 +74,10 @@ function windowPath(g, cx, cy, w, h, r, rx, ry) { // rounded rect tilted in fake
   g.closePath();
 }
 
+const VIBE = { name: 'nomercy', start: 'তাস বাঁটো', line: 'হাতে যত তাস, তত বিপদ', vars: { hot: '#ff4a3a', ink: '#1c0200', track: '0' }, keys: [['Enter', 'শুরু'], ['← →', 'কতজন'], ['Esc', 'মেনু']] };
 export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, onPlay, onArrive, onMenu, onLogin, onRules, sound, news = () => '' }) {
   const root = $('intro'), cv = $('portal-canvas'), g = cv.getContext('2d'), portal = $('portal'), cursor = $('cursor');
+  const vibe = createVibe(root, VIBE, {}), order = [2, 3, 4, 5, 6, 7], at = n => order.indexOf(n);
   let m = MODES[mode] ? mode : 4, rules = LOOK[rules0] ? rules0 : 'mercy', open = true, busy = true, ready = false, W = 0, H = 0;
   let maskScale = 0, expansion = 0, glow = 0, rush = 1, rotX = 0, rotY = 0, toX = 0, toY = 0, shot = 0, shotAt = 0;
   const lights = {}, light = (k, r = rules) => lights[r + k] ??= paintLight(LOOK[r][k].light), coarse = matchMedia('(pointer: coarse)').matches; let from = light(m), to = from, fade = 1;
@@ -86,9 +89,9 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
   const R = rng(31), spawn = (c, z) => { const a = R() * PI * 2, q = .34 + R() * .75; return Object.assign(c, { x: Math.cos(a) * q * 1.5, y: Math.sin(a) * q, z, rot: R() * 7, vr: (R() - .5) * .5, flip: R() * 7, vf: .25 + R() * .7, face: Math.floor(R() * 10) }); };
   const cards = Array.from({ length: coarse ? 12 : 16 }, (_, i, n = coarse ? 12 : 16) => spawn({}, .15 + i / n * 1.7));
 
-  let portalBox = null;
-  function measurePortal() { portalBox = portal.getBoundingClientRect(); }
-  function resize() { const d = Math.min(devicePixelRatio || 1, 1.25); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); measurePortal(); }
+  let portalBox = null; // where the picture's hero stands: right of the title
+  function measurePortal() { portalBox = innerWidth <= 640 ? { left: innerWidth * .14, top: innerHeight * .24, width: innerWidth * .72, height: innerHeight * .4 } : { left: innerWidth * .56, top: innerHeight * .15, width: Math.min(innerWidth * .36, innerHeight * .62), height: innerHeight * .62 }; return portalBox; }
+  function resize() { const d = Math.min(devicePixelRatio || 1, 1); W = innerWidth; H = innerHeight; cv.width = W * d; cv.height = H * d; g.setTransform(d, 0, 0, d, 0, 0); measurePortal(); }
   addEventListener('resize', resize); resize();
 
   // cards fade out where there is text, once the menu has settled
@@ -114,25 +117,9 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
     if (!open) { raf = 0; return; }
     raf = requestAnimationFrame(frame);
     if (document.hidden) return;
-    if (!backs[rules]) backs[rules] = sprite('w', 'back', rules); else paintOne(); const dt = Math.min(40, now - (frame.t ?? now)); frame.t = now;
+    const dt = Math.min(40, now - (frame.t ?? now)); frame.t = now;
     const k = Math.min(1, dt * .009); rotX += (toX - rotX) * k; rotY += (toY - rotY) * k; fade = Math.min(1, fade + dt / 800);
-    for (const c of cards) { c.z -= dt / 1000 * (calm ? 0 : .012 + rush * .95); c.rot += c.vr * dt / 1000 * (1 + rush * 3); c.flip += c.vf * dt / 1000 * (1 + rush * 3); if (c.z < .1) spawn(c, 1.85); }
-
-    g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1; g.fillStyle = '#000'; g.fillRect(0, 0, W, H);
-    const z = Math.max(W / 1200, H / 675) * (1.06 + expansion * .5), cover = (img, a) => { g.globalAlpha = a; g.drawImage(img, (W - 1200 * z) / 2 + rotY * .6, (H - 675 * z) / 2 - rotX * .6, 1200 * z, 675 * z); };
-    cover(from, glow); if (fade < 1 || from !== to) cover(to, glow * fade); if (fade === 1) from = to; g.globalAlpha = 1;
-    drawCards(dt, false, 1);
-    const sh = g.createLinearGradient(0, H * .52, 0, H); sh.addColorStop(0, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.88)'); g.fillStyle = sh; g.fillRect(0, H * .52, W, H * .48);
-
-    const b = portalBox || (portalBox = portal.getBoundingClientRect()), e = expansion, cx = b.left + b.width / 2, cy = b.top + b.height / 2, bw = b.width * maskScale, bh = b.height * maskScale;
-    const w = bw + (W - bw) * e, h = bh + (H - bh) * e, s = maskScale, x = cx + (W / 2 - cx) * e, y = cy + (H / 2 - cy) * e;
-    if (w > 1 && h > 1) {
-      windowPath(g, x, y, w, h, b.width * .25 * (1 - e) * Math.max(s, e), rotX * (1 - e), rotY * (1 - e));
-      if (e < 1) { g.save(); g.lineJoin = 'round'; g.strokeStyle = LOOK[rules][m].light[0]; for (let i = 1; i <= 4; i++) { g.globalAlpha = .16 * (1 - e) / i; g.lineWidth = i * i * 5.2 * Math.min(1, b.width / 300); g.stroke(); } g.restore(); }
-      g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000'; g.fill(); g.globalCompositeOperation = 'source-over';
-      if (e < 1) { const q = g.createLinearGradient(x - w / 2, y - h / 2, x + w / 2, y + h / 2); q.addColorStop(0, `rgba(255,255,255,${.6 * (1 - e)})`); q.addColorStop(.45, `rgba(255,255,255,${.08 * (1 - e)})`); q.addColorStop(1, `rgba(255,255,255,${.4 * (1 - e)})`); g.strokeStyle = q; g.lineWidth = 1.5; g.stroke(); }
-    }
-    drawCards(dt, true, 1 - e * .3);
+    vibe.draw(g, W, H, dt, { x: rotY, y: rotX, rush, expansion, veil: 1 - glow, a: LOOK[rules][m].light[0], b: LOOK[rules][m].light[1] });
     if (ready && !busy && now - shotAt > 4200 && MODES[m].seats.length > 1) nextShot(now);
     aim();
     if (mouse.on) { orbit.x += (mouse.x - orbit.x) * .2; orbit.y += (mouse.y - orbit.y) * .2; cursor.children[1].style.translate = `${mouse.x}px ${mouse.y}px`; cursor.children[0].style.translate = `${orbit.x}px ${orbit.y}px`; cursor.children[2].style.translate = `${orbit.x}px ${orbit.y}px`; }
@@ -140,8 +127,8 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
   // keep the featured character centred in the window at every window size
   function aim(now) {
     if (leaving) return S.home(5);
-    const b = portalBox || (portalBox = portal.getBoundingClientRect()), q = S.slots[MODES[m].seats[shot]] || S.slots[0], size = q.h * 1.13;
-    S.view(q.x, q.y - q.h * .49, b.width * 1.12 / (size * L.k), b.left + b.width / 2 - W / 2, b.top + b.height / 2 - H / 2, now ? 0 : 5);
+    // the whole table is the picture: it stands right of the words and breathes a little
+    const t = performance.now() / 1000, tall = L.tall, z = (tall ? .96 : .90) + .018 * Math.sin(t * .19); S.view(L.W / 2, L.H * (tall ? .5 : .46), z, tall ? 0 : W * .165 + rotY * .5 + 7 * Math.sin(t * .23), (tall ? H * .015 : H * .005) - rotX * .4, now ? 0 : 5);
   }
   let leaving = false;
   function heading() {
@@ -158,7 +145,7 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
     $('modes').replaceChildren(...[2, 3, 4, 5, 6, 7].map(n => { const b = document.createElement('button'); b.className = 'mode' + (n === m ? ' active' : ''); b.type = 'button'; b.setAttribute('aria-pressed', n === m); b.append(MODES[n].label, Object.assign(document.createElement('small'), { textContent: MODES[n].sub })); b.onclick = () => choose(n); return b; }));
     document.querySelectorAll('#rules-switch button').forEach(b => { const on = b.dataset.rules === rules; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
     if (switching) replay($('modes'), 'is-switching');
-    preview(m);
+    vibe.render({ n: m, look: K, label: M.label, sub: M.sub, news: news() }); preview(m); S.chars.hide?.(0, true);
   }
   const revealMask = () => { replay(root, 'mask-revealing'); maskScale = 0; if (!calm) sound.portalOpen?.(); return animate(v => { maskScale = v; }, 1050); };
   const revealContent = () => { replay(root, 'content-revealing'); if (!calm) sound.uiReveal?.(); };
@@ -176,7 +163,8 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
   const setRules = r => change(m, r, r === 'classic' ? 'up' : 'down');
   document.querySelectorAll('#rules-switch button').forEach(b => { b.onclick = () => setRules(b.dataset.rules); });
   // phones: the switch sits with the title; wider screens: its own column on the right
-  const sw = $('rules-switch'), narrow = matchMedia('(max-width: 640px)'), place = () => {
+  const sw = $('rules-switch'), narrow = matchMedia('(max-width: 640px)'), place = () => { if (vibe) return; // it stays by the start button
+   
     if (narrow.matches) root.querySelector('.content > div').prepend(sw); else root.querySelector('.content').before(sw);
     requestAnimationFrame(() => { const [a, b] = sw.querySelectorAll('button'), t = sw.querySelector('.rs-track'); t.style.setProperty('--w0', a.offsetWidth + 'px'); t.style.setProperty('--w1', b.offsetWidth + 'px'); t.style.setProperty('--x1', b.offsetLeft - a.offsetLeft + 'px'); });
   };
@@ -214,7 +202,7 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
   document.documentElement.addEventListener('mouseleave', () => { cursor.classList.remove('is-visible'); toX = toY = 0; });
   portal.addEventListener('pointerenter', e => e.pointerType !== 'touch' && cursor.classList.add('is-enter')); portal.addEventListener('pointerleave', () => cursor.classList.remove('is-enter'));
   portal.onclick = $('play').onclick = () => play();
-  addEventListener('keydown', e => { if (e.key === 'Enter' && open && ready && !document.querySelector('dialog[open]') && !e.target.closest?.('button,a')) play(); });
+  addEventListener('keydown', e => { if (open && ready && !busy && (e.key === 'ArrowLeft' || e.key === 'ArrowRight') && !document.querySelector('dialog[open], #account.on') && !e.target.closest?.('input,select,textarea')) { e.preventDefault(); return choose(order[(at(m) + (e.key === 'ArrowRight' ? 1 : -1) + order.length) % order.length]); } if (e.key === 'Enter' && open && ready && !document.querySelector('dialog[open]') && !e.target.closest?.('button,a')) play(); });
 
   // ---- preloader: smooth 1% -> 100% ramp with rising tick + completion chime
   async function preload(load) {
@@ -246,7 +234,7 @@ export function createIntro({ S, mode, rules: rules0 = 'mercy', names, preview, 
         shown = Math.min(1, shown + Math.min(stepCap, (target - shown) * (1 - Math.exp(-dt * .014)) + (t >= 1 && loaded >= 1 ? stepCap : 0)));
         const pct = Math.max(1, Math.min(100, Math.round(shown * 100)));
         if (pct !== lastPct) {
-          valEl.textContent = pct;
+          valEl.textContent = pct; vibe.load(pct / 100);
           if (!calm && pct < 100 && now - lastTickAt >= 55) { lastTickAt = now; sound.loadTick?.(pct / 100); }
           lastPct = pct;
         }
